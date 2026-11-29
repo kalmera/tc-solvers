@@ -13,6 +13,7 @@ rocq/common/SolverSpecifications.v
 rocq/common/SourceStrictness.v
 rocq/common/instances/Chain.v
 rocq/common/tests/PartialSemantics.v
+rocq/common/tests/ModelContracts.v
 
 rocq/solvers/slr/common/DiscoveryOrder.v
 rocq/solvers/slr/common/DiscoveryOrderLaws.v

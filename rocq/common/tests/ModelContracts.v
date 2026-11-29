@@ -1,0 +1,110 @@
+(** Public-interface audit of the paper's store-returning contract.
+    The proofs use only the public functors, without their internal proofs.
+    Module parameters deliberately expose every standing client law. *)
+From TcSolvers Require Import common.Assumptions common.FiniteHeight
+  solvers.slr.common.DiscoveryOrderLaws
+  solvers.slr.simple.Theorems solvers.slr.restarting.Theorems
+  solvers.slr.narrowing_fixed_point.Theorems.
+Set Implicit Arguments.
+
+Module Simple (V : VAR) (D : DOMAIN) (U : UPDATE V D)
+  (S : SET V) (M : MAP V) (Ranks : DISCOVERY_ORDER V)
+  (RL : STABLE_DISCOVERY_ORDER_LAWS V Ranks)
+  (RF : FINITE_DISCOVERY_ORDER_LAWS V Ranks RL)
+  (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
+  (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
+Module Public := TcSolvers.solvers.slr.simple.Theorems.Make V D U S M Ranks RL RF DL UL SL ML.
+Theorem paper_total_correct tf roots : Public.Sem.finite_support tf roots ->
+  exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.post_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intro Hsupport; destruct (Public.total_correct Hsupport) as [fuel [final [Hrun Hpost]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.R.solve_values_fuel; now rewrite Hrun.
+  - exact Hpost.
+Qed.
+Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
+Module Public := TcSolvers.solvers.slr.simple.Theorems.LeastSolutionMake V D U S M Ranks RL RF DL UL UBL SL ML.
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+  exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intros Hsupport Hmono; destruct (Public.total_least_solution Hsupport Hmono) as [fuel [final [Hrun Hleast]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.R.solve_values_fuel; now rewrite Hrun.
+  - exact Hleast.
+Qed.
+Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+  Public.R.solve_values_fuel fuel tf roots = Some values ->
+  Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.
+End Least.
+End Simple.
+
+Module Restarting (V : VAR) (D : DOMAIN) (U : UPDATE V D)
+  (S : SET V) (M : MAP V) (Ranks : DISCOVERY_ORDER V)
+  (Features : TcSolvers.solvers.slr.restarting.Restarting.FEATURES)
+  (RL : STABLE_DISCOVERY_ORDER_LAWS V Ranks)
+  (RF : FINITE_DISCOVERY_ORDER_LAWS V Ranks RL)
+  (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
+  (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
+Module Public := TcSolvers.solvers.slr.restarting.Theorems.Make V D U S M Ranks Features RL RF DL UL SL ML.
+Theorem paper_total_correct tf roots : Public.Sem.finite_support tf roots ->
+  exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.post_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intro Hsupport; destruct (Public.total_correct Hsupport) as [fuel [final [Hrun Hpost]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.R.solve_values_fuel; now rewrite Hrun.
+  - exact Hpost.
+Qed.
+Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
+Module Public := TcSolvers.solvers.slr.restarting.Theorems.LeastSolutionMake V D U S M Ranks Features RL RF DL UL UBL SL ML.
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+  exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intros Hsupport Hmono; destruct (Public.total_least_solution Hsupport Hmono) as [fuel [final [Hrun Hleast]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.R.solve_values_fuel; now rewrite Hrun.
+  - exact Hleast.
+Qed.
+Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+  Public.R.solve_values_fuel fuel tf roots = Some values ->
+  Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.
+End Least.
+End Restarting.
+
+Module Narrowing (V : VAR) (D : DOMAIN) (U : UPDATE V D)
+  (S : SET V) (M : MAP V)
+  (Features : TcSolvers.solvers.slr.narrowing_fixed_point.Base.FEATURES)
+  (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
+  (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
+Module Public := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Correctness V D U S M Features DL UL SL ML.
+Theorem paper_total_correct tf roots : Public.Sem.finite_support tf roots ->
+  exists fuel values, Public.N.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.post_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intro Hsupport; destruct (Public.total_correct Hsupport) as [fuel [final [Hrun Hpost]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.N.solve_values_fuel; now rewrite Hrun.
+  - exact Hpost.
+Qed.
+Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
+Module Public := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.LeastSolutionMake V D U S M Features DL UL UBL SL ML.
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+  exists fuel values, Public.N.solve_values_fuel fuel tf roots = Some values /\
+    Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof.
+  intros Hsupport Hmono; destruct (Public.total_least_solution Hsupport Hmono) as [fuel [final [Hrun Hleast]]].
+  exists fuel, (Public.R.sigma final); split.
+  - unfold Public.N.solve_values_fuel; now rewrite Hrun.
+  - exact Hleast.
+Qed.
+Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+  Public.N.solve_values_fuel fuel tf roots = Some values ->
+  Public.Sem.least_solution tf roots (fun x => M.lookup values x).
+Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.
+End Least.
+End Narrowing.

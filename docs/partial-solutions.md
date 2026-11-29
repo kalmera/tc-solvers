@@ -1,5 +1,9 @@
 # Partial-solution specification and migration status
 
+The [model/public-interface audit](model-audit.md) compares the merged
+definitions and theorem hypotheses with the current paper and records the
+remaining manuscript clarifications and source-reference updates.
+
 The target is the working copy of `slr-tc/paper/model.tex`, interpreted using
 the decisions in the migration brief. The paper repository is read-only.
 The checked baseline is commit `e287cba` on `narrowing-fix`. Execution changes
