@@ -593,7 +593,7 @@ Module Make
   Definition continue_side
     (st : state) (fr : frame) (target : V.t)
     (next : rhs) (k : continuation) (changed : bool) : config :=
-    if changed then
+    if orb changed (negb (is_materialized st target)) then
       if andb (rank_lt st (frame_owner fr) target)
           (negb (is_materialized st target))
       then
@@ -611,7 +611,7 @@ Module Make
     (st : state) (fr : frame) (direct : D.t)
     (target : V.t) (remaining : list V.t)
     (k : continuation) (changed : bool) : config :=
-    if changed then
+    if orb changed (negb (is_materialized st target)) then
       if andb (rank_lt st (frame_owner fr) target)
           (negb (is_materialized st target))
       then

@@ -817,8 +817,9 @@ let[@inline always] pop_max queue =
               not (lattice_equal next_aggregate old_aggregate)
           end
         in
-        if aggregate_changed then begin
+        if aggregate_changed then
           target_info.side_aggregate <- next_aggregate;
+        if aggregate_changed || not (VH.mem state.sigma target) then begin
           if source_rank < target_rank
              && not (VH.mem state.sigma target)
           then

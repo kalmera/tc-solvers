@@ -116,4 +116,6 @@ let check_bottom_side_demand (module S : EQUIVALENT_SOLVER) =
   assert (S.mem result 1 && (S.value result 1).level = 1);
   assert (S.mem result 2 && (S.value result 2).level = 2);
   assert (List.mem 1 !evaluations && List.mem 2 !evaluations)
-let () = check_bottom_side_demand (module ES)
+let () =
+  check_bottom_side_demand (module ES);
+  check_bottom_side_demand (module ER)

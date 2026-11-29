@@ -44,27 +44,39 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   End Sem.
   Module R := Internal.R.
   Module PartialSpec := Internal.PartialSpec.
-  Module Spec := Internal.Spec.
+  Module LegacySpec := Internal.Spec.
+  Module Spec := Internal.PartialSpec.
   Include Spec.
   Definition terminates_to := Sem.terminates_to.
   Theorem semantic_termination : forall tf roots,
-    Sem.finite_system tf roots -> exists final, terminates_to tf roots final.
+    Sem.finite_support tf roots -> exists final, terminates_to tf roots final.
   Proof.
-    intros tf roots finite; destruct (Internal.semantic_termination finite) as [final [Hpath Hquiet]].
+    intros tf roots Hsupport;
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    destruct (Internal.semantic_termination finite) as [final [Hpath Hquiet]].
     exists final; split; [exact Hpath |unfold Sem.quiescent; rewrite Hquiet; reflexivity].
   Qed.
-  Theorem sufficient_fuel : forall tf roots, Sem.finite_system tf roots ->
+  Theorem sufficient_fuel : forall tf roots, Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final.
-  Proof. exact Internal.sufficient_fuel. Qed.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@Internal.sufficient_fuel tf roots finite).
+  Qed.
   Definition fuel_stable := @R.solve_fuel_stable.
   Definition values_fuel_stable := @R.solve_values_fuel_stable.
 
   Theorem successful_run_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
-  Proof. exact Internal.successful_run_correct. Qed.
-  Corollary total_correct : forall tf roots, Sem.finite_system tf roots ->
+  Proof. exact Internal.successful_run_partial_correct. Qed.
+  Corollary total_correct : forall tf roots, Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final /\ correct_final_state tf roots final.
-  Proof. exact Internal.total_correct. Qed.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (sufficient_fuel Hsupport) as [fuel [final Hrun]].
+    exists fuel, final; split; [exact Hrun |].
+    exact (@successful_run_correct fuel tf roots final Hrun).
+  Qed.
 End Make.
 
 Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)

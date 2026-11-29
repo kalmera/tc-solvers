@@ -907,7 +907,7 @@ Lemma continuation_side_wf support st fr target next k changed :
   config_wf support (R.continue_side st fr target next k changed).
 Proof.
   intros Hst Hfr Htarget Hcode Hk; unfold R.continue_side;
-    destruct changed; [destruct (_ && _)%bool |]; split; cbn [R.cfg_state R.cfg_control control_refs stack_refs];
+    destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |]; split; cbn [R.cfg_state R.cfg_control control_refs stack_refs];
     auto using store_enqueue; tauto.
 Qed.
 Lemma continuation_dead_wf support st fr direct target pending k changed :
@@ -916,7 +916,7 @@ Lemma continuation_dead_wf support st fr direct target pending k changed :
   config_wf support (R.continue_dead st fr direct target pending k changed).
 Proof.
   intros Hst Hfr Htarget Hpending Hk; unfold R.continue_dead;
-    destruct changed; [destruct (_ && _)%bool |]; split; cbn [R.cfg_state R.cfg_control control_refs stack_refs];
+    destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |]; split; cbn [R.cfg_state R.cfg_control control_refs stack_refs];
     auto using store_enqueue; tauto.
 Qed.
 Lemma observed_context support st target fr k :
@@ -1350,14 +1350,14 @@ Lemma bound_continue_side upper st fr target next k changed : bounded_state uppe
   bounded_rhs upper (R.frame_owner fr) next -> bounded_stack upper k ->
   bounded_config upper (R.continue_side st fr target next k changed).
 Proof.
-  intros; unfold R.continue_side; destruct changed; [destruct (R.rank_lt st (R.frame_owner fr) target && negb (R.is_materialized st target))%bool |];
+  intros; unfold R.continue_side; destruct (orb changed (negb (R.is_materialized st target))); [destruct (R.rank_lt st (R.frame_owner fr) target && negb (R.is_materialized st target))%bool |];
     split; cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; intuition auto using bound_enqueue.
 Qed.
 Lemma bound_continue_dead upper st fr direct target pending k changed : bounded_state upper st -> bounded_frame upper fr ->
   D.leq direct (upper (R.frame_owner fr)) = true -> bounded_stack upper k ->
   bounded_config upper (R.continue_dead st fr direct target pending k changed).
 Proof.
-  intros; unfold R.continue_dead; destruct changed; [destruct (R.rank_lt st (R.frame_owner fr) target && negb (R.is_materialized st target))%bool |];
+  intros; unfold R.continue_dead; destruct (orb changed (negb (R.is_materialized st target))); [destruct (R.rank_lt st (R.frame_owner fr) target && negb (R.is_materialized st target))%bool |];
     split; cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; intuition auto using bound_enqueue.
 Qed.
 
@@ -1542,6 +1542,33 @@ Proof.
     repeat rewrite app_nil_r in Hp; exact Hp.
 Qed.
 
+(** Actual side-cell membership is retained separately from bottom-defaulting
+    contribution bounds. Cells persist even when their stored value is bottom. *)
+Definition side_recorded st source target := exists value,
+  M.lookup (R.lookup_map (R.contributions st) target) source = Some value.
+Definition records_preserved before after := forall source target,
+  side_recorded before source target -> side_recorded after source target.
+Lemma records_layout before after : R.contributions after = R.contributions before ->
+  records_preserved before after.
+Proof. intros H source target; unfold side_recorded; now rewrite H. Qed.
+Arguments records_layout {before after} _.
+Lemma records_write st fr target input next changed :
+  R.write_side_contribution st fr target input = (next,changed) ->
+  records_preserved st next /\ side_recorded next (R.frame_owner fr) target.
+Proof.
+  unfold R.write_side_contribution; intro H; inversion H; subst next changed.
+  unfold records_preserved, side_recorded, R.register_reset, R.promote_side_target;
+    destruct (R.rank_lt st target (R.frame_owner fr)); cbn; split.
+  all: try solve [eexists; apply row_lookup].
+  all: intros source observed [value Hlookup];
+    destruct (V.eq_dec observed target) as [-> |Htarget].
+  all: try solve [exists value; rewrite row_other by exact Htarget; exact Hlookup].
+  all: destruct (V.eq_dec source (R.frame_owner fr)) as [-> |Hsource].
+  all: try solve [eexists; apply row_lookup].
+  all: exists value; unfold R.update_map, R.lookup_map;
+    rewrite ML.lookup_update_same, ML.lookup_update_other by exact Hsource; exact Hlookup.
+Qed.
+
 Definition watched_reads st owner reads := forall target value, In (target,value) reads ->
   M.lookup (R.sigma st) target = Some value /\ S.mem owner (R.lookup_set (R.readers st) target) = true.
 Record completed_observation tf st owner := {
@@ -1551,13 +1578,14 @@ Record completed_observation tf st owner := {
   completed_direct : D.leq (Sem.observed_direct completed_result) (R.sigma_value st owner) = true;
   completed_sides : forall target raw, In (target,raw) (Sem.observed_sides completed_result) ->
     D.leq raw (R.stored_contribution st owner target) = true;
+  completed_recorded : forall target raw, In (target,raw) (Sem.observed_sides completed_result) -> side_recorded st owner target;
   completed_spawns : forall target, In target (Sem.observed_spawns completed_result) -> solved st target
 }.
 Lemma completed_is_post_solution tf st owner (done : completed_observation tf st owner) :
   (forall target raw, In (target,raw) (Sem.observed_sides (completed_result done)) ->
     D.leq (R.aggregate st target) (R.sigma_value st target) = true) -> owner_post_solution tf st owner.
 Proof.
-  intro Haggregate; destruct done as [result Htrace Hreads Hdirect Hsides Hspawns].
+  intro Haggregate; destruct done as [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   assert (Hlookup : forall target value, In (target,value) (Sem.observed_reads result) -> M.lookup (R.sigma st) target = Some value)
     by (intros; exact (proj1 (Hreads _ _ H))).
   assert (Hat : Sem.observes_at (R.sigma_value st) (tf owner) result).
@@ -2313,6 +2341,7 @@ Record evaluated_observation tf st owner direct := {
   evaluated_watches : quiet_reads st owner evaluated_reads;
   evaluated_side_bounds : forall target raw, In (target,raw) evaluated_sides ->
     D.leq raw (R.stored_contribution st owner target) = true;
+  evaluated_recorded : forall target raw, In (target,raw) evaluated_sides -> side_recorded st owner target;
   evaluated_spawn_bounds : forall target, In target evaluated_spawns -> solved st target
 }.
 
@@ -2331,7 +2360,7 @@ Proof.
   { intro Hin; apply Hquiet; apply requeue_keeps_queue; exact Hin. }
   assert (Hbefore : ~ In (R.frame_owner fr) (R.queue st)).
   { intro Hin; apply Hnext; exact (commit_keeps_queue Hset (R.frame_owner fr) Hin). }
-  destruct evaluated as [reads sides spawns Htrace Hreads Hsides Hspawns].
+  destruct evaluated as [reads sides spawns Htrace Hreads Hsides Hrecorded Hspawns].
   refine {| completed_result :=
     {| Sem.Observation.observed_direct := direct;
        Sem.Observation.observed_reads := reads;
@@ -2344,6 +2373,7 @@ Proof.
     exact (@commit_sound st fr direct next next_fr Hset).
   - intros target raw Hin; change (D.leq raw (R.stored_contribution next (R.frame_owner fr) target) = true).
     unfold R.stored_contribution; rewrite (commit_contributions Hview); apply Hsides; exact Hin.
+  - intros target raw Hin; apply (@records_layout st _); [change (R.contributions next = R.contributions st); exact (commit_contributions Hview) |apply Hrecorded with raw; exact Hin].
   - intros target Hin; eapply preserves_live_layout with (before := next); [reflexivity |].
     eapply preserves_live_commit; [exact Hset |apply Hspawns; exact Hin].
 Qed.
@@ -2422,6 +2452,7 @@ Record cursor tf (live : V.t -> Prop) st fr body := {
   cursor_raw : forall target raw, In (target,raw) cursor_sides ->
     exists input, M.lookup (R.frame_local_side fr) target = Some input /\ D.leq raw input = true;
   cursor_ledger : side_ledger st fr;
+  cursor_recorded : forall target raw, In (target,raw) cursor_sides -> side_recorded st (R.frame_owner fr) target;
   cursor_live : forall target, In target cursor_spawns -> live target
 }.
 
@@ -2433,6 +2464,7 @@ Proof.
   - intros target raw Hin; contradiction.
   - intros target input Hlookup; cbn [R.fresh_frame R.frame_local_side] in Hlookup;
       rewrite ML.lookup_empty in Hlookup; discriminate.
+  - intros target raw Hin; contradiction.
   - intros target Hin; contradiction.
 Qed.
 
@@ -2443,14 +2475,16 @@ Lemma cursor_transfer tf P Q st next fr next_fr body :
   (forall reads, quiet_reads st (R.frame_owner fr) reads -> quiet_reads next (R.frame_owner fr) reads) ->
   (forall target, R.stored_contribution next (R.frame_owner fr) target =
     R.stored_contribution st (R.frame_owner fr) target) ->
+  records_preserved st next ->
   (forall target, P target -> Q target) -> cursor tf P st fr body -> cursor tf Q next next_fr body.
 Proof.
-  intros Ho Hl Hc Hw Hs HP [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Ho Hl Hc Hw Hs Hcells HP [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   refine {| cursor_reads := reads; cursor_sides := sides; cursor_spawns := spawns |}.
   - rewrite Ho; exact Hprefix.
   - rewrite Ho; apply Hw; exact Hreads.
   - rewrite Hl; exact Hraw.
   - intros target input Hlookup; rewrite Hl in Hlookup; rewrite Hc, Ho, Hs; apply Hledger; exact Hlookup.
+  - intros target raw Hin; rewrite Ho; apply Hcells; apply Hrecorded with raw; exact Hin.
   - intros target Hin; apply HP; apply Hlive; exact Hin.
 Qed.
 
@@ -2484,7 +2518,7 @@ Lemma cursor_get tf live st fr target next next_fr value tail :
   R.complete_get st fr target = (next,next_fr,value) ->
   cursor tf live st fr (Syntax.Get target tail) -> cursor tf live next next_fr (tail value).
 Proof.
-  intros Hget [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Hget [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   pose proof (get_layout Hget) as [Hrank [Hqueue [Hcontrib [Hcells [Hresets [Htargets Howner]]]]]].
   assert (Hlocal : R.frame_local_side next_fr = R.frame_local_side fr).
   { unfold R.complete_get in Hget; split_program Hget; reflexivity. }
@@ -2499,16 +2533,17 @@ Proof.
   - rewrite Hlocal; exact Hraw.
   - intros observed input Hlookup; rewrite Hlocal in Hlookup; rewrite Hcurrent, Howner;
       unfold R.stored_contribution; rewrite Hcontrib; exact (Hledger observed input Hlookup).
+  - intros observed raw Hin; apply (records_layout Hcontrib); rewrite Howner; apply Hrecorded with raw; exact Hin.
   - exact Hlive.
 Qed.
 
 Lemma cursor_spawn tf live st fr target tail : live target ->
   cursor tf live st fr (Syntax.Spawn target tail) -> cursor tf live st fr tail.
 Proof.
-  intros Htarget [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Htarget [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   refine {| cursor_reads := reads; cursor_sides := sides; cursor_spawns := spawns ++ [target];
     cursor_prefix := prefix_spawn Hprefix; cursor_watches := Hreads;
-    cursor_raw := Hraw; cursor_ledger := Hledger |}.
+    cursor_raw := Hraw; cursor_ledger := Hledger; cursor_recorded := Hrecorded |}.
   intros observed Hin; apply in_app_or in Hin; destruct Hin as [Hin |[<- |Hin]]; auto; contradiction.
 Qed.
 
@@ -2538,7 +2573,7 @@ Lemma cursor_side tf live st fr target raw tail next changed :
   cursor tf live st fr (Syntax.Side target raw tail) ->
   cursor tf live next (R.with_frame_side fr target (R.accumulated_side_input fr target raw)) tail.
 Proof.
-  intros Hwrite [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Hwrite [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   pose proof (write_layout Hwrite) as [Hrank [Hqueue [Hsigma [Hreaders Htargets]]]].
   refine {| cursor_reads := reads; cursor_sides := sides ++ [(target,raw)]; cursor_spawns := spawns |}.
   - apply prefix_side; exact Hprefix.
@@ -2553,6 +2588,10 @@ Proof.
         [cbn; apply ML.lookup_update_same |apply side_input_raw].
     + contradiction.
   - eapply ledger_write; eauto.
+  - intros observed value Hin; apply in_app_or in Hin; destruct Hin as [Hin |[Heq |Hin]].
+    + apply (proj1 (records_write Hwrite)); apply Hrecorded with value; exact Hin.
+    + inversion Heq; subst observed value; exact (proj2 (records_write Hwrite)).
+    + contradiction.
   - exact Hlive.
 Qed.
 
@@ -2562,7 +2601,7 @@ Lemma cursor_dead tf live st fr target direct next changed :
   R.write_side_contribution st fr target D.bottom = (next,changed) ->
   cursor tf live st fr (Syntax.Ret direct) -> cursor tf live next fr (Syntax.Ret direct).
 Proof.
-  intros Habsent Hwrite [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Habsent Hwrite [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   pose proof (write_layout Hwrite) as [_ [Hq [Hs [Hr _]]]].
   refine {| cursor_reads := reads; cursor_sides := sides; cursor_spawns := spawns;
     cursor_prefix := Hprefix; cursor_raw := Hraw; cursor_live := Hlive |}.
@@ -2570,15 +2609,16 @@ Proof.
   - intros observed input Hlookup; destruct (Hledger observed input Hlookup) as [Hmember Hbound]; split; auto.
     rewrite (write_other_contribution Hwrite); [exact Hbound |].
     left; intro Heq; subst observed; congruence.
+  - intros observed raw Hin; apply (proj1 (records_write Hwrite)); apply Hrecorded with raw; exact Hin.
 Qed.
 
 Lemma cursor_evaluated tf live st fr direct :
   (forall target, live target -> solved st target) ->
   cursor tf live st fr (Syntax.Ret direct) -> evaluated_observation tf st (R.frame_owner fr) direct.
 Proof.
-  intros Hsolved [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Hsolved [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   refine {| evaluated_reads := reads; evaluated_sides := sides; evaluated_spawns := spawns;
-    evaluated_trace := prefix_return Hprefix; evaluated_watches := Hreads |}.
+    evaluated_trace := prefix_return Hprefix; evaluated_watches := Hreads; evaluated_recorded := Hrecorded |}.
   - intros target raw Hin; destruct (Hraw target raw Hin) as [input [Hlookup Hbound]].
     eapply DL.leq_trans; [exact Hbound |exact (proj2 (Hledger target input Hlookup))].
   - intros target Hin; apply Hsolved; apply Hlive; exact Hin.
@@ -2610,28 +2650,31 @@ Record guarded_observation tf (live : V.t -> Prop) st owner := {
   guarded_direct : D.leq (Sem.observed_direct guarded_result) (R.sigma_value st owner) = true;
   guarded_sides : forall target raw, In (target,raw) (Sem.observed_sides guarded_result) ->
     D.leq raw (R.stored_contribution st owner target) = true;
+  guarded_recorded : forall target raw, In (target,raw) (Sem.observed_sides guarded_result) -> side_recorded st owner target;
   guarded_spawns : forall target, In target (Sem.observed_spawns guarded_result) -> live target
 }.
 Lemma guarded_complete tf live st owner :
   (forall target, live target -> solved st target) -> ~ In owner (R.queue st) ->
   guarded_observation tf live st owner -> completed_observation tf st owner.
 Proof.
-  intros Hlive Hquiet [result Htrace Hreads Hdirect Hsides Hspawns].
+  intros Hlive Hquiet [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| completed_result := result; completed_trace := Htrace;
-    completed_reads := Hreads Hquiet; completed_direct := Hdirect; completed_sides := Hsides |}.
+    completed_reads := Hreads Hquiet; completed_direct := Hdirect; completed_sides := Hsides; completed_recorded := Hrecorded |}.
   intros target Hin; apply Hlive; apply Hspawns; exact Hin.
 Qed.
 Lemma guarded_transfer tf P Q st next owner :
   quiet_preserving st next -> R.sigma_value next owner = R.sigma_value st owner ->
   (forall target, R.stored_contribution next owner target = R.stored_contribution st owner target) ->
+  records_preserved st next ->
   (forall target, P target -> Q target) ->
   guarded_observation tf P st owner -> guarded_observation tf Q next owner.
 Proof.
-  intros Hw Hv Hs Hl [result Htrace Hreads Hdirect Hsides Hspawns].
+  intros Hw Hv Hs Hcells Hl [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| guarded_result := result; guarded_trace := Htrace |}.
   - apply Hw; exact Hreads.
   - rewrite Hv; exact Hdirect.
   - intros target raw Hin; rewrite Hs; apply Hsides; exact Hin.
+  - intros target raw Hin; apply Hcells; apply Hrecorded with raw; exact Hin.
   - intros target Hin; apply Hl; apply Hspawns; exact Hin.
 Qed.
 
@@ -2640,7 +2683,7 @@ Lemma cursor_committed tf P Q st fr direct next next_fr :
   (forall target, P target -> Q target) -> cursor tf P st fr (Syntax.Ret direct) ->
   guarded_observation tf Q (R.requeue_changed_controlled_owner st next (R.frame_owner fr)) (R.frame_owner next_fr).
 Proof.
-  intros Hset Hlive [reads sides spawns Hprefix Hreads Hraw Hledger Hspawns].
+  intros Hset Hlive [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hspawns].
   pose proof (@commit_footprint st fr direct next next_fr Hset) as Hview.
   rewrite (commit_owner Hview).
   refine {| guarded_result :=
@@ -2653,6 +2696,7 @@ Proof.
   - intros target raw Hin; cbn in Hin; destruct (Hraw target raw Hin) as [input [Hlookup Hbound]].
     unfold R.stored_contribution; cbn; rewrite (commit_contributions Hview).
     eapply DL.leq_trans; [exact Hbound |exact (proj2 (Hledger target input Hlookup))].
+  - intros target raw Hin; apply (@records_layout st _); [change (R.contributions next = R.contributions st); exact (commit_contributions Hview) |apply Hrecorded with raw; exact Hin].
   - intros target Hin; apply Hlive; apply Hspawns; exact Hin.
 Qed.
 
@@ -2688,10 +2732,11 @@ Qed.
 
 Lemma cursor_same_frame tf P Q st next fr body : quiet_preserving st next ->
   (forall target, R.stored_contribution next (R.frame_owner fr) target = R.stored_contribution st (R.frame_owner fr) target) ->
+  records_preserved st next ->
   (forall target, P target -> Q target) -> cursor tf P st fr body -> cursor tf Q next fr body.
-Proof. intros Hw Hs Hl H; eapply cursor_transfer; [reflexivity |reflexivity |reflexivity |exact (Hw (R.frame_owner fr)) |exact Hs |exact Hl |exact H]. Qed.
+Proof. intros Hw Hs Hcells Hl H; eapply cursor_transfer; [reflexivity |reflexivity |reflexivity |exact (Hw (R.frame_owner fr)) |exact Hs |exact Hcells |exact Hl |exact H]. Qed.
 Lemma cursor_phase tf live st fr body phase : cursor tf live st fr body -> cursor tf live st (R.with_frame_phase fr phase) body.
-Proof. intro H; eapply cursor_transfer with (st := st) (fr := fr) (P := live); [reflexivity |reflexivity |reflexivity |intros; assumption |intros; reflexivity |intros; assumption |exact H]. Qed.
+Proof. intro H; eapply cursor_transfer with (st := st) (fr := fr) (P := live); [reflexivity |reflexivity |reflexivity |intros; assumption |intros; reflexivity |apply records_layout; reflexivity |intros; assumption |exact H]. Qed.
 
 Lemma aggregate_write_other st fr target input next changed observed :
   R.write_side_contribution st fr target input = (next,changed) -> observed <> target -> R.aggregate next observed = R.aggregate st observed.
@@ -2716,32 +2761,35 @@ Record frame_snapshot before after owners : Prop := {
     quiet_reads before owner reads -> quiet_reads after owner reads;
   snapshot_values : forall owner, In owner owners -> R.sigma_value after owner = R.sigma_value before owner;
   snapshot_sides : forall owner, In owner owners -> forall target,
-    R.stored_contribution after owner target = R.stored_contribution before owner target
+    R.stored_contribution after owner target = R.stored_contribution before owner target;
+  snapshot_records : records_preserved before after
 }.
 Arguments snapshot_reads {before after owners} _ {owner} _ reads _.
 Arguments snapshot_values {before after owners} _ {owner} _.
 Arguments snapshot_sides {before after owners} _ {owner} _ target.
 Lemma snapshot_restrict before after xs ys :
   (forall owner, In owner xs -> In owner ys) -> frame_snapshot before after ys -> frame_snapshot before after xs.
-Proof. intros Hsub [Hr Hv Hs]; constructor; intros; eauto. Qed.
+Proof. intros Hsub [Hr Hv Hs Hcells]; constructor; intros; eauto. Qed.
 Lemma snapshot_identity st owners : frame_snapshot st st owners.
-Proof. constructor; intros; auto. Qed.
+Proof. constructor; unfold records_preserved; intros; auto. Qed.
 Lemma snapshot_compose before middle after owners : frame_snapshot before middle owners ->
   frame_snapshot middle after owners -> frame_snapshot before after owners.
 Proof.
-  intros [Hr1 Hv1 Hs1] [Hr2 Hv2 Hs2]; constructor; intros owner Hin.
+  intros [Hr1 Hv1 Hs1 Hc1] [Hr2 Hv2 Hs2 Hc2]; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - intros reads H; apply Hr2; auto; apply Hr1; auto.
   - rewrite (Hv2 owner Hin), (Hv1 owner Hin); reflexivity.
   - intro target; rewrite (Hs2 owner Hin target), (Hs1 owner Hin target); reflexivity.
+  - intros source target H; apply Hc2; apply Hc1; exact H.
 Qed.
 Lemma snapshot_static before after owners : R.sigma after = R.sigma before -> R.readers after = R.readers before ->
   R.contributions after = R.contributions before ->
   (forall owner, In owner owners -> In owner (R.queue before) -> In owner (R.queue after)) -> frame_snapshot before after owners.
 Proof.
-  intros Hs Hr Hc Hq; constructor; intros owner Hin.
+  intros Hs Hr Hc Hq; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - intros reads H Hquiet; eapply watched_layout; [exact Hs |exact Hr |apply H; intro Hqueued; apply Hquiet; apply Hq; auto].
   - unfold R.sigma_value; rewrite Hs; reflexivity.
   - intro target; unfold R.stored_contribution; rewrite Hc; reflexivity.
+  - apply records_layout; exact Hc.
 Qed.
 Lemma materialize_sigma_value st target owner : R.sigma_value (R.materialize st target) owner = R.sigma_value st owner.
 Proof.
@@ -2751,10 +2799,11 @@ Proof.
 Qed.
 Lemma snapshot_materialize st target owners : frame_snapshot st (R.materialize st target) owners.
 Proof.
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply quiet_materialize.
   - apply materialize_sigma_value.
   - intro observed; unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity.
+  - apply records_layout; unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity.
 Qed.
 Lemma get_sigma_value st fr target next next_fr value owner : R.complete_get st fr target = (next,next_fr,value) ->
   R.sigma_value next owner = R.sigma_value st owner.
@@ -2763,35 +2812,39 @@ Proof.
 Qed.
 Lemma snapshot_get st fr target next next_fr value owners : R.complete_get st fr target = (next,next_fr,value) -> frame_snapshot st next owners.
 Proof.
-  intro Hget; constructor; intros owner Hin.
+  intro Hget; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply (quiet_get Hget).
   - exact (get_sigma_value owner Hget).
   - intro observed; unfold R.stored_contribution; rewrite (proj1 (proj2 (proj2 (get_layout Hget)))); reflexivity.
+  - apply records_layout; exact (proj1 (proj2 (proj2 (get_layout Hget)))).
 Qed.
 Lemma snapshot_side_write st fr target input next changed owners :
   R.write_side_contribution st fr target input = (next,changed) ->
   (forall owner, In owner owners -> owner <> R.frame_owner fr) -> frame_snapshot st next owners.
 Proof.
   intros Hwrite Hother; pose proof (write_layout Hwrite) as [_ [Hq [Hs [Hr _]]]].
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - eapply quiet_layout; [exact Hs |exact Hr |intros x Hx; rewrite Hq; exact Hx].
   - unfold R.sigma_value; rewrite Hs; reflexivity.
   - intro observed; eapply write_other_contribution; [exact Hwrite |right; apply Hother; exact Hin].
+  - exact (proj1 (records_write Hwrite)).
 Qed.
 Lemma snapshot_commit st fr direct next next_fr owners : R.set_value st fr direct = (next,next_fr) ->
   (forall owner, In owner owners -> owner <> R.frame_owner fr) -> frame_snapshot st next owners.
 Proof.
   intros Hset Hother; pose proof (@commit_footprint st fr direct next next_fr Hset) as Hview.
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply (@quiet_set st fr direct next next_fr Hset).
   - unfold R.sigma_value; rewrite (commit_other Hview (Hother owner Hin)); reflexivity.
   - intro observed; unfold R.stored_contribution; rewrite (commit_contributions Hview); reflexivity.
+  - apply records_layout; exact (commit_contributions Hview).
 Qed.
 Lemma snapshot_pop st head rest owners : R.queue st = head :: rest ->
   (forall owner, In owner owners -> owner <> head) -> frame_snapshot st (R.with_queue st rest) owners.
 Proof.
-  intros Hq Hother; constructor; intros owner Hin; try reflexivity.
-  intros reads H; eapply quiet_pop; [exact Hq |apply Hother; exact Hin |exact H].
+  intros Hq Hother; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |]; try reflexivity.
+  - intros reads H; eapply quiet_pop; [exact Hq |apply Hother; exact Hin |exact H].
+  - apply records_layout; reflexivity.
 Qed.
 
 Lemma cursor_moved tf P Q st next fr body owners : frame_snapshot st next owners ->
@@ -2800,16 +2853,17 @@ Lemma cursor_moved tf P Q st next fr body owners : frame_snapshot st next owners
 Proof.
   intros Hview Hin Hlive H; eapply cursor_transfer with (P := P) (st := st) (fr := fr);
     [reflexivity |reflexivity |reflexivity |exact (snapshot_reads Hview Hin)
-    |exact (snapshot_sides Hview Hin) |exact Hlive |exact H].
+    |exact (snapshot_sides Hview Hin) |exact (snapshot_records Hview) |exact Hlive |exact H].
 Qed.
 Lemma guarded_moved tf P Q st next owner owners : frame_snapshot st next owners -> In owner owners ->
   (forall target, P target -> Q target) -> guarded_observation tf P st owner -> guarded_observation tf Q next owner.
 Proof.
-  intros Hview Hin Hlive [result Htrace Hreads Hdirect Hsides Hspawns].
+  intros Hview Hin Hlive [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| guarded_result := result; guarded_trace := Htrace;
     guarded_reads := snapshot_reads Hview Hin _ Hreads |}.
   - rewrite (snapshot_values Hview Hin); exact Hdirect.
   - intros target raw Hraw; rewrite (snapshot_sides Hview Hin); apply Hsides; exact Hraw.
+  - intros target raw Hevent; apply (snapshot_records Hview); apply Hrecorded with raw; exact Hevent.
   - intros target Htarget; apply Hlive; apply Hspawns; exact Htarget.
 Qed.
 Lemma stack_moved tf P Q st next k : frame_snapshot st next (suspended_owners k) ->
@@ -2903,7 +2957,7 @@ Proof.
       assert (Hframe : cursor tf (live_reference after) done (R.with_frame_side fr target input) tail).
       { eapply cursor_side; [exact Hwrite |].
         frame_from_full (snapshot_observe st target (R.frame_owner fr :: suspended_owners k)) Hlive Hcursor. }
-      unfold R.continue_side in Hstep; destruct changed;
+      unfold R.continue_side in Hstep; destruct (orb changed (negb (R.is_materialized done target)));
         [destruct (R.rank_lt done (R.frame_owner (R.with_frame_side fr target input)) target && negb (R.is_materialized done target))%bool |];
         inversion Hstep; subst after; constructor; split.
       all: try exact Hframe.
@@ -2944,7 +2998,7 @@ Proof.
         assert (Hframe : cursor tf (live_reference after) done fr (Syntax.Ret direct)).
         { eapply cursor_dead; [exact Hcurrent |exact Hwrite |].
           frame_from_full (snapshot_identity st (R.frame_owner fr :: suspended_owners k)) Hlive Hcursor. }
-        unfold R.continue_dead in Hstep; destruct changed;
+        unfold R.continue_dead in Hstep; destruct (orb changed (negb (R.is_materialized done target)));
           [destruct (R.rank_lt done (R.frame_owner fr) target && negb (R.is_materialized done target))%bool |];
           inversion Hstep; subst after; constructor; split.
         all: try exact Hframe.
@@ -3196,9 +3250,9 @@ Definition settled_store tf c := forall owner, solved (R.cfg_state c) owner -> i
   inhabited (completed_observation tf (R.cfg_state c) owner).
 Lemma completed_guarded tf st owner (done : completed_observation tf st owner) : guarded_observation tf (solved st) st owner.
 Proof.
-  destruct done as [result Htrace Hreads Hdirect Hsides Hspawns].
+  destruct done as [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| guarded_result := result; guarded_trace := Htrace; guarded_direct := Hdirect;
-    guarded_sides := Hsides; guarded_spawns := Hspawns |}; intros _; exact Hreads.
+    guarded_sides := Hsides; guarded_recorded := Hrecorded; guarded_spawns := Hspawns |}; intros _; exact Hreads.
 Qed.
 Lemma completed_moved tf before after owner : frame_snapshot (R.cfg_state before) (R.cfg_state after) [owner] ->
   preserves_live (R.cfg_state before) (R.cfg_state after) -> ~ In owner (R.queue (R.cfg_state after)) ->
@@ -3284,6 +3338,9 @@ Proof.
   destruct ctrl; cbn [R.cfg_control] in Hstep;
     unfold R.continue_side, R.continue_dead, R.record_side_input in Hstep;
     split_program Hstep.
+  all: try match goal with Hschedule : (orb ?changed _) = false |- _ =>
+    apply Bool.orb_false_iff in Hschedule; destruct Hschedule as [Hchanged _];
+    rewrite Hchanged in * end.
   all: cbn [R.cfg_state R.cfg_control active_owners suspended_owners R.frame_owner R.fresh_frame R.with_frame_side] in Hunique |- *.
   all: try solve [exact Hbound].
   all: try solve [rewrite ?aggregate_materialize, ?materialize_sigma_value, ?aggregate_enqueue, ?value_enqueue, ?aggregate_observe, ?value_observe; exact Hbound].
@@ -3408,6 +3465,149 @@ Proof.
   apply (completed_is_post_solution Hdone); intros target raw Hin.
   apply (invariant_incoming Hsem); split; [exact (proj1 (Hidle target)) |left; exact (proj2 (Hidle target))].
 Qed.
+Module SideClosure.
+Definition cell_target st target := exists source, side_recorded st source target.
+Definition scheduled c target := live_reference c target \/ In target (R.queue (R.cfg_state c)).
+Lemma scheduled_step tf before after target : frames_live before -> step tf before after ->
+  scheduled before target -> scheduled after target.
+Proof.
+  intros Hframes Hstep [Hlive |Hqueue].
+  - left; eapply live_reference_forward; eauto.
+  - destruct (next_queue_covered Hstep target Hqueue) as [Hq |Ha]; [right; exact Hq |left; right; exact Ha].
+Qed.
+Lemma contributions_observe st target : R.contributions (R.observe st target) = R.contributions st.
+Proof. unfold R.observe; destruct (Ranks.observe (R.ranking st) target); reflexivity. Qed.
+Lemma contributions_materialize st target : R.contributions (R.materialize st target) = R.contributions st.
+Proof. unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity. Qed.
+Lemma contributions_close st owner : R.contributions (R.reset_registered_cells st owner) = R.contributions st.
+Proof. unfold R.reset_registered_cells; destruct Features.restart_side_phases; reflexivity. Qed.
+Lemma contributions_continue_side st fr target tail k changed :
+  R.contributions (R.cfg_state (R.continue_side st fr target tail k changed)) = R.contributions st.
+Proof. unfold R.continue_side; destruct (orb _ _); [destruct (andb _ _) |]; reflexivity. Qed.
+Lemma contributions_continue_dead st fr direct target rest k changed :
+  R.contributions (R.cfg_state (R.continue_dead st fr direct target rest k changed)) = R.contributions st.
+Proof. unfold R.continue_dead; destruct (orb _ _); [destruct (andb _ _) |]; reflexivity. Qed.
+Lemma continue_side_scheduled st fr target tail k changed : scheduled (R.continue_side st fr target tail k changed) target.
+Proof.
+  unfold R.continue_side; destruct (orb changed (negb (R.is_materialized st target))) eqn:Hsched.
+  - destruct (andb _ _).
+    + left; right; cbn; auto.
+    + right; cbn; apply enqueue_members; auto.
+  - left; left; apply materialized_solved.
+    apply orb_false_iff in Hsched; destruct Hsched as [_ Hknown]; now apply negb_false_iff in Hknown.
+Qed.
+Lemma continue_dead_scheduled st fr direct target rest k changed : scheduled (R.continue_dead st fr direct target rest k changed) target.
+Proof.
+  unfold R.continue_dead; destruct (orb changed (negb (R.is_materialized st target))) eqn:Hsched.
+  - destruct (andb _ _).
+    + left; right; cbn; auto.
+    + right; cbn; apply enqueue_members; auto.
+  - left; left; apply materialized_solved.
+    apply orb_false_iff in Hsched; destruct Hsched as [_ Hknown]; now apply negb_false_iff in Hknown.
+Qed.
+Lemma cell_write_origin st fr written input next changed target :
+  R.write_side_contribution st fr written input = (next,changed) ->
+  cell_target next target -> target = written \/ cell_target st target.
+Proof.
+  intros Hwrite Hcell; destruct (V.eq_dec target written) as [Heq |Hneq]; [now left |right].
+  unfold R.write_side_contribution in Hwrite; inversion Hwrite; subst next changed.
+  unfold cell_target, side_recorded, R.register_reset, R.promote_side_target in Hcell;
+    destruct (R.rank_lt st written (R.frame_owner fr)); cbn in Hcell;
+    rewrite row_other in Hcell by exact Hneq; exact Hcell.
+Qed.
+Lemma new_cell_scheduled tf before after target : step tf before after ->
+  cell_target (R.cfg_state after) target -> cell_target (R.cfg_state before) target \/ scheduled after target.
+Proof.
+  destruct before as [st ctrl]; unfold step, R.next_config; intro Hstep; cbn [R.cfg_state R.cfg_control] in Hstep.
+  destruct ctrl; cbn [R.cfg_control] in Hstep; split_program Hstep;
+    cbn [R.cfg_state]; intro Hcell.
+  all: try (left; exact Hcell).
+  all: try (left; unfold cell_target, side_recorded in Hcell |- *;
+    cbn [R.with_queue R.enqueue R.requeue_changed_controlled_owner R.publish_targets R.contributions] in Hcell;
+    repeat rewrite contributions_observe in Hcell;
+    repeat rewrite contributions_materialize in Hcell;
+    repeat rewrite contributions_close in Hcell;
+    cbn [R.enqueue R.with_queue R.contributions] in Hcell;
+    repeat rewrite contributions_observe in Hcell; exact Hcell).
+  all: try match goal with
+  | Hget : R.complete_get ?initial _ _ = (?next,_,_) |- _ =>
+      left; unfold cell_target, side_recorded in Hcell |- *;
+      rewrite (proj1 (proj2 (proj2 (get_layout Hget)))) in Hcell;
+      repeat match type of Hcell with context [if ?b then _ else _] => destruct b end;
+      cbn [R.enqueue R.with_queue R.contributions] in Hcell;
+      rewrite contributions_observe in Hcell; exact Hcell
+  end.
+  all: try match goal with
+  | Hset : R.set_value _ _ _ = (_,_) |- _ =>
+      left; unfold cell_target, side_recorded in Hcell |- *;
+      cbn [R.requeue_changed_controlled_owner R.with_queue R.contributions] in Hcell;
+      rewrite (commit_contributions (@commit_footprint _ _ _ _ _ Hset)) in Hcell; exact Hcell
+  end.
+  all: try match goal with
+  | Hget : R.complete_get _ _ _ = (_,_,_) |- _ =>
+      left; unfold cell_target, side_recorded in Hcell |- *;
+      rewrite (proj1 (proj2 (proj2 (get_layout Hget)))) in Hcell; exact Hcell
+  end.
+  all: unfold cell_target, side_recorded in Hcell;
+    try rewrite contributions_continue_side in Hcell;
+    try rewrite contributions_continue_dead in Hcell.
+  all: match goal with
+  | Hwrite : R.write_side_contribution ?initial ?fr ?written ?input = (?next,?changed) |- _ =>
+      destruct (@cell_write_origin initial fr written input next changed target Hwrite Hcell) as [Heq |Hold];
+      [subst target; right; first [apply continue_side_scheduled |apply continue_dead_scheduled]
+      |left; unfold cell_target, side_recorded in Hold |- *;
+        try rewrite contributions_observe in Hold; exact Hold]
+  end.
+Qed.
+Definition guarded c := forall target, cell_target (R.cfg_state c) target -> scheduled c target.
+Lemma initial_guarded roots : guarded (R.initial_config roots).
+Proof.
+  intros target [source [value Hlookup]].
+  cbn [R.initial_config R.cfg_state R.empty_state R.contributions] in Hlookup.
+  unfold R.lookup_map in Hlookup; rewrite ML.lookup_empty, ML.lookup_empty in Hlookup; discriminate.
+Qed.
+Lemma reachable_guarded tf roots c : steps tf (R.initial_config roots) c -> guarded c.
+Proof.
+  intro Hpath; assert (Hframes : frames_live (R.initial_config roots)) by constructor.
+  pose proof (@initial_guarded roots) as Hinitial; revert Hframes Hinitial;
+    induction Hpath; intros Hframes Hguard; [exact Hguard |].
+  apply IHHpath; [eapply next_frames_live; eauto |].
+  intros target Hcell; destruct (new_cell_scheduled H Hcell) as [Hold |Hnew]; [|exact Hnew].
+  eapply scheduled_step; [exact Hframes |exact H |apply Hguard; exact Hold].
+Qed.
+Lemma terminal_cells_solved tf roots final : steps tf (R.initial_config roots) (terminal final) ->
+  R.queue final = [] -> forall target, cell_target final target -> solved final target.
+Proof.
+  intros Hpath Hquiet target Hcell.
+  destruct (@reachable_guarded tf roots _ Hpath target Hcell) as [[Hsolved |Hactive] |Hqueued]; [exact Hsolved |contradiction |].
+  cbn [R.cfg_state terminal] in Hqueued; rewrite Hquiet in Hqueued; contradiction.
+Qed.
+End SideClosure.
+Theorem successful_side_targets_defined fuel tf roots final :
+  R.solve_fuel fuel tf roots = Some final -> PartialSpec.side_targets_defined tf final.
+Proof.
+  intros Hrun owner owner_value Howner result Hvalid target raw Hin.
+  destruct (@successful_path fuel tf roots final Hrun) as [Hpath Hquiet].
+  pose proof (@reachable_semantic_invariant tf roots (terminal final) Hpath) as Hsem.
+  assert (Hidle : idle (terminal final) owner).
+  { split; [change (~ In owner (R.queue final)); rewrite Hquiet; auto |cbn; auto]. }
+  destruct (invariant_settled Hsem (ex_intro _ owner_value Howner) Hidle) as [Hdone].
+  assert (Hdonevalid : Sem.valid_observation (PartialSpec.state_valuation final) (tf owner) (completed_result Hdone)).
+  { split; [exact (completed_trace Hdone) |].
+    intros y v Hread; exact (proj1 (completed_reads Hdone y v Hread)). }
+  assert (Heq : result = completed_result Hdone) by (eapply Sem.valid_observation_unique; eauto).
+  eapply SideClosure.terminal_cells_solved; [exact Hpath |exact Hquiet |].
+  exists owner; apply (completed_recorded Hdone) with raw; now rewrite <- Heq.
+Qed.
+Theorem successful_run_partial_correct fuel tf roots final :
+  R.solve_fuel fuel tf roots = Some final -> PartialSpec.correct_final_state tf roots final.
+Proof.
+  intro Hrun; eapply PartialSpec.of_legacy.
+  - intros x; reflexivity.
+  - exact (@successful_run_correct fuel tf roots final Hrun).
+  - exact (@successful_side_targets_defined fuel tf roots final Hrun).
+Qed.
+
 Theorem successful_run_least fuel tf roots (finite : Sem.finite_system tf roots) final :
   (forall side x phase old input upper, D.leq old upper = true -> D.leq input upper = true ->
     D.leq (snd (U.update side x phase old input)) upper = true) ->
@@ -4075,7 +4275,8 @@ Proof.
       { unfold step, configuration; cbn -[R.write_side_contribution]; rewrite Hmem, Hwrite; reflexivity. }
       pose proof (reachable_advance Hreachable Hstep) as Hnext.
       unfold R.continue_dead in Hstep, Hnext.
-      destruct changed; [destruct (R.rank_lt next (R.frame_owner fr) target && negb (R.is_materialized next target)) eqn:Hchild |].
+      destruct (orb changed (negb (R.is_materialized next target)));
+        [destruct (R.rank_lt next (R.frame_owner fr) target && negb (R.is_materialized next target)) eqn:Hchild |].
       * apply andb_true_iff in Hchild; destruct Hchild as [Hhigher _]; rewrite Howner in Hhigher.
         destruct (higher_episodes Hnext Hhigher) as [returned [Hepisode Hbelow]].
         assert (Hresume : step tf (configuration returned (R.Return (R.KDead fr direct pending k)))
@@ -4133,7 +4334,8 @@ Proof.
     assert (Hnext_owner : R.frame_owner next_fr = owner) by (exact Howner).
     pose proof (reachable_advance Hreachable Hstep) as Hnext.
     unfold R.continue_side in Hstep, Hnext.
-    destruct changed; [destruct (R.rank_lt next (R.frame_owner next_fr) target && negb (R.is_materialized next target)) eqn:Hchild |].
+    destruct (orb changed (negb (R.is_materialized next target)));
+      [destruct (R.rank_lt next (R.frame_owner next_fr) target && negb (R.is_materialized next target)) eqn:Hchild |].
     + apply andb_true_iff in Hchild; destruct Hchild as [Hhigher _]; rewrite Hnext_owner in Hhigher.
       destruct (higher_episodes Hnext Hhigher) as [returned [Hepisode Hbelow]].
       assert (Hresume : step tf (configuration returned (R.Return (R.KAfterSide next_fr tail k)))
@@ -5036,13 +5238,13 @@ Proof. cbn [owner_phase]; destruct (V.eq_dec (R.frame_owner fr) (R.frame_owner f
 Lemma phase_continue_side st fr target body k changed :
   owner_phase (R.cfg_control (R.continue_side st fr target body k changed)) (R.frame_owner fr) = Some (R.frame_phase fr).
 Proof.
-  unfold R.continue_side; destruct changed; [destruct (_ && _)%bool |];
+  unfold R.continue_side; destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |];
     cbn [R.cfg_control owner_phase stack_phase]; destruct (V.eq_dec (R.frame_owner fr) (R.frame_owner fr)); congruence.
 Qed.
 Lemma phase_continue_dead st fr direct target pending k changed :
   owner_phase (R.cfg_control (R.continue_dead st fr direct target pending k changed)) (R.frame_owner fr) = Some (R.frame_phase fr).
 Proof.
-  unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |];
+  unfold R.continue_dead; destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |];
     cbn [R.cfg_control owner_phase stack_phase]; destruct (V.eq_dec (R.frame_owner fr) (R.frame_owner fr)); congruence.
 Qed.
 Lemma equal_commit_keeps_lower support st fr direct next next_fr :
@@ -5067,10 +5269,10 @@ Lemma budget_enqueue support st target owner phase : round_budget support (R.enq
 Proof. reflexivity. Qed.
 Lemma budget_continue_side support st fr target body k changed owner phase :
   round_budget support (R.cfg_state (R.continue_side st fr target body k changed)) owner phase = round_budget support st owner phase.
-Proof. unfold R.continue_side; destruct changed; [destruct (_ && _)%bool |]; reflexivity. Qed.
+Proof. unfold R.continue_side; destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |]; reflexivity. Qed.
 Lemma budget_continue_dead support st fr direct target pending k changed owner phase :
   round_budget support (R.cfg_state (R.continue_dead st fr direct target pending k changed)) owner phase = round_budget support st owner phase.
-Proof. unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; reflexivity. Qed.
+Proof. unfold R.continue_dead; destruct (orb changed (negb (R.is_materialized st target))); [destruct (_ && _)%bool |]; reflexivity. Qed.
 Lemma equal_write_unchanged support st fr target input next changed :
   R.write_side_contribution st fr target input = (next,changed) -> In (R.frame_owner fr) support -> In target support ->
   round_budget support next (R.frame_owner fr) (R.frame_phase fr) = round_budget support st (R.frame_owner fr) (R.frame_phase fr) -> changed = false.
@@ -5093,6 +5295,33 @@ Proof.
     [exact (get_queue Hget) |rewrite (get_rank Hget); apply extends_refl |exact Hbelow].
 Qed.
 
+
+Lemma queue_below_enqueue st target owner :
+  R.rank_lt st target owner = true -> queue_below st owner ->
+  queue_below (R.enqueue st target) owner.
+Proof.
+  intros Htarget Hqueue. unfold queue_below in *.
+  rewrite Forall_forall in *. intros x Hin.
+  apply enqueue_members in Hin. destruct Hin as [-> |Hin]; [exact Htarget |apply Hqueue; exact Hin].
+Qed.
+Lemma missing_target_lower st owner target :
+  RL.valid (R.ranking st) -> ranked (R.ranking st) owner -> ranked (R.ranking st) target ->
+  solved st owner -> R.is_materialized st target = false ->
+  R.rank_lt st owner target = false -> R.rank_lt st target owner = true.
+Proof.
+  intros Hvalid Howner Htarget Hsolved Hmissing Hhigher.
+  assert (Hneq : target <> owner).
+  { intro Heq; subst target. apply materialized_iff_solved in Hsolved. congruence. }
+  change (R.ranking_lt (R.ranking st) owner target = false) in Hhigher.
+  destruct (@lt_compare (R.ranking st) target owner Hvalid Htarget Howner Hneq)
+    as [Hlower |Hbad]; [exact Hlower |congruence].
+Qed.
+Lemma reachable_framed_solved tf roots c owner :
+  reachable tf roots c -> In owner (framed_owners (R.cfg_control c)) -> solved (R.cfg_state c) owner.
+Proof.
+  intros Hreach Hin. pose proof (@reachable_frames_live tf roots c Hreach) as Hframes.
+  unfold frames_live in Hframes. rewrite Forall_forall in Hframes. apply Hframes; exact Hin.
+Qed.
 
 Theorem next_quiet_round tf roots (finite : Sem.finite_system tf roots) before after owner phase next_phase :
   reachable tf roots before -> quiet_round (Sem.support finite) owner before ->
@@ -5144,8 +5373,30 @@ Proof.
         round_budget (Sem.support finite) st (R.frame_owner next_fr) (R.frame_phase next_fr)) in Hbudget.
       rewrite <- (budget_observe (Sem.support finite) st target (R.frame_owner next_fr) (R.frame_phase next_fr)) in Hbudget.
       assert (Hunchanged : changed = false) by (eapply equal_write_unchanged; [exact Hwrite |exact Howner |exact Htarget |exact Hbudget]).
-      subst changed; cbn [R.continue_side R.cfg_control R.cfg_state]; split;
-        [eapply queue_below_write; [apply queue_below_observe; exact Hbelow |exact Hwrite] |reflexivity].
+      subst changed; unfold R.continue_side.
+      destruct (R.is_materialized next target) eqn:Hmat.
+      * cbn [orb negb andb R.cfg_control R.cfg_state]; split;
+          [eapply queue_below_write; [apply queue_below_observe; exact Hbelow |exact Hwrite] |reflexivity].
+      * destruct (R.rank_lt next (R.frame_owner next_fr) target) eqn:Hhigher;
+          cbn [orb negb andb R.cfg_control R.cfg_state].
+        -- split; [eapply queue_below_write; [apply queue_below_observe; exact Hbelow |exact Hwrite] |].
+           split; assumption.
+        -- split; [|reflexivity]. apply queue_below_enqueue.
+           ++ eapply missing_target_lower.
+              ** rewrite (write_rank Hwrite). apply (proj2 (proj2 (observe_order st target))).
+                 exact (store_valid Hstore).
+              ** rewrite (write_rank Hwrite). eapply extends_ranked;
+                   [exact (proj1 (observe_order st target)) |exact (proj2 (ref_owner Hfr))].
+              ** rewrite (write_rank Hwrite). exact (proj1 (proj2 (observe_order st target))).
+              ** eapply preserves_live_layout with (before := st).
+                 --- rewrite (proj1 (proj2 (proj2 (write_layout Hwrite)))).
+                     apply observe_sigma.
+                 --- pose proof (@reachable_frames_live tf roots _ Hreachable) as Hframes.
+                     change (Forall (solved st) (R.frame_owner fr :: suspended_owners k)) in Hframes.
+                     exact (Forall_inv Hframes).
+              ** exact Hmat.
+              ** exact Hhigher.
+           ++ eapply queue_below_write; [apply queue_below_observe; exact Hbelow |exact Hwrite].
     + destruct Hchild as [Htarget Htail].
       destruct (R.is_materialized (R.observe st target) target) eqn:Hmat.
       * unfold step, R.next_config in Hstep; cbn -[R.observe] in Hstep; rewrite Hmat in Hstep; inversion Hstep; subst after;
@@ -5162,7 +5413,7 @@ Proof.
     pose proof (proj1 (ref_owner Hfr)) as Howner.
     destruct pending as [|target pending].
     + unfold step, R.next_config in Hstep; cbn in Hstep; inversion Hstep; subst after; split; [exact Hbelow |reflexivity].
-    + inversion Hpending as [|? ? Htarget Htail]; subst; destruct Htarget as [Htarget _].
+    + inversion Hpending as [|? ? Htarget Htail]; subst; destruct Htarget as [Htarget Htarget_ranked].
       destruct (S.mem target (R.frame_current_targets fr)) eqn:Hcurrent.
       * unfold step, R.next_config in Hstep; cbn -[R.write_side_contribution] in Hstep; rewrite Hcurrent in Hstep; inversion Hstep; subst after;
           split; [exact Hbelow |reflexivity].
@@ -5172,8 +5423,27 @@ Proof.
         subst after; rewrite phase_continue_dead in Hnext_phase; injection Hnext_phase as <-.
         rewrite budget_continue_dead in Hbudget.
         assert (Hunchanged : changed = false) by (eapply equal_write_unchanged; [exact Hwrite |exact Howner |exact Htarget |exact Hbudget]).
-        subst changed; cbn [R.continue_dead R.cfg_control R.cfg_state]; split;
-          [eapply queue_below_write; [exact Hbelow |exact Hwrite] |reflexivity].
+        subst changed; unfold R.continue_dead.
+        destruct (R.is_materialized next target) eqn:Hmat.
+        -- cbn [orb negb andb R.cfg_control R.cfg_state]; split;
+             [eapply queue_below_write; [exact Hbelow |exact Hwrite] |reflexivity].
+        -- destruct (R.rank_lt next (R.frame_owner fr) target) eqn:Hhigher;
+             cbn [orb negb andb R.cfg_control R.cfg_state].
+           ++ split; [eapply queue_below_write; [exact Hbelow |exact Hwrite] |].
+              split; assumption.
+           ++ split; [|reflexivity]. apply queue_below_enqueue.
+              ** eapply missing_target_lower.
+                 --- rewrite (write_rank Hwrite). exact (store_valid Hstore).
+                 --- rewrite (write_rank Hwrite). exact (proj2 (ref_owner Hfr)).
+                 --- rewrite (write_rank Hwrite). exact Htarget_ranked.
+                 --- eapply preserves_live_layout with (before := st).
+                     +++ exact (proj1 (proj2 (proj2 (write_layout Hwrite)))).
+                     +++ pose proof (@reachable_frames_live tf roots _ Hreachable) as Hframes.
+                     change (Forall (solved st) (R.frame_owner fr :: suspended_owners k)) in Hframes.
+                     exact (Forall_inv Hframes).
+                 --- exact Hmat.
+                 --- exact Hhigher.
+              ** eapply queue_below_write; [exact Hbelow |exact Hwrite].
   - subst owner; rewrite phase_commit in Hphase; injection Hphase as <-.
     destruct (R.set_value st fr direct) as [next next_fr] eqn:Hset.
     unfold step, R.next_config in Hstep; cbn -[R.set_value] in Hstep; rewrite Hset in Hstep; inversion Hstep; subst after.
@@ -6032,7 +6302,7 @@ Proof.
   intros Hpure Hreachable.
   pose proof (@reachable_semantic_invariant tf roots _ Hreachable) as Hsem.
   destruct (invariant_observing Hsem) as [[Hcursor Hstack]].
-  destruct Hcursor as [reads sides spawns Hprefix Hwatches Hraw Hledger Hspawns].
+  destruct Hcursor as [reads sides spawns Hprefix Hwatches Hraw Hledger Hrecorded Hspawns].
   set (result := {| Sem.Observation.observed_direct := direct; Sem.Observation.observed_reads := reads;
     Sem.Observation.observed_sides := sides; Sem.Observation.observed_spawns := spawns |}).
   assert (Hquiet : ~ In (R.frame_owner fr) (R.queue st)) by (apply below_owner_absent; eapply ordinary_commit_queue_below; eauto).
@@ -6124,7 +6394,7 @@ Lemma cursor_residual_closed tf live st fr body (current : cursor tf live st fr 
 Proof.
   intros Hquiet Hpost result [Htrace Hvalues].
   destruct (post_closed Hpost) as [upper [Hclosed Hbound]].
-  destruct current as [reads sides spawns Hprefix Hwatches Hraw Hledger Hspawns].
+  destruct current as [reads sides spawns Hprefix Hwatches Hraw Hledger Hrecorded Hspawns].
   set (whole := {| Sem.Observation.observed_direct := Sem.observed_direct result;
     Sem.Observation.observed_reads := reads ++ Sem.observed_reads result;
     Sem.Observation.observed_sides := sides ++ Sem.observed_sides result;
@@ -6595,7 +6865,7 @@ Proof.
   destruct before as [st ctrl]; cbn [R.cfg_state R.cfg_control] in *; subst ctrl.
   pose proof (@reachable_semantic_invariant tf roots _ Hreachable) as Hsem.
   destruct (invariant_observing Hsem) as [[Hcursor Hstack]].
-  destruct Hcursor as [reads sides spawns Hprefix Hwatches Hraw Hledger Hspawns].
+  destruct Hcursor as [reads sides spawns Hprefix Hwatches Hraw Hledger Hrecorded Hspawns].
   pose proof (@ordinary_phase_frontiers tf roots _ Hmono Hpure Hreachable (R.frame_owner fr) (R.frame_phase fr) (@phase_commit fr direct k)) as [Hsafe _].
   unfold step, R.next_config in Hstep; cbn [R.cfg_state R.cfg_control] in Hstep.
   destruct (R.set_value st fr direct) as [next next_fr] eqn:Hset; inversion Hstep; subst after.

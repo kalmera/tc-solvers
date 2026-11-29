@@ -117,7 +117,7 @@ Module Restarting.
   Proof. vm_compute. reflexivity. Qed.
   Example root_defined_bottom : values 0 = Some E.D.Bot.
   Proof. vm_compute. reflexivity. Qed.
-  Example side_target_missing : values 1 = None.
+  Example side_target_evaluated : values 1 = Some E.D.One.
   Proof. vm_compute. reflexivity. Qed.
 
   Lemma finite : Sem.finite_system tf [0].
@@ -177,23 +177,10 @@ Module Restarting.
       split; [split; [constructor |intros x v Hin; contradiction] |].
       split; [reflexivity |split; intros; contradiction].
   Qed.
-  Example successful_result_is_not_partial_post_solution : ~ Sem.post_solution tf [0] values.
+  Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    intro Hpost.
-    destruct (@Sem.post_solution_observation tf [0] values 0 E.D.Bot
-      Hpost root_defined_bottom result valid) as [_ [Hsides _]].
-    destruct (Hsides 1 E.D.Bot (or_introl eq_refl)) as [value [Hlookup _]].
-    rewrite side_target_missing in Hlookup. discriminate.
-  Qed.
-  Example no_fuel_returns_a_partial_post_solution :
-    ~ exists fuel st, Run.solve_fuel fuel tf [0] = Some st /\
-      Sem.post_solution tf [0] (fun target => E.M.lookup (R.sigma st) target).
-  Proof.
-    intros [fuel [st [Hrun Hpost]]].
-    pose proof (@Run.solve_fuel_stable fuel 100 tf [0] st Hrun) as Hleft.
-    pose proof (@Run.solve_fuel_stable 100 fuel tf [0] final successful) as Hright.
-    rewrite Nat.add_comm in Hleft. rewrite Hright in Hleft.
-    inversion Hleft; subst st. exact (successful_result_is_not_partial_post_solution Hpost).
+    exact (@TcSolvers.solvers.slr.restarting.Theorems.Instances.Least.Internal.successful_run_partial_correct
+      100 tf [0] final successful).
   Qed.
 End Restarting.
 
@@ -298,7 +285,7 @@ Module Narrowing.
 End Narrowing.
 
 (** The four paper Restarting registrations disable controlled-owner
-    recomputation. Check the concrete failure in each of those settings too. *)
+    recomputation. Check the repaired demand behavior in each of those settings too. *)
 Module PaperRestarting.
   Module Raw := TcSolvers.solvers.slr.restarting.Restarting.
   Module E := Chain.
@@ -328,18 +315,18 @@ Module PaperRestarting.
       | _ => R.ConstraintSystem.Ret E.D.One
       end.
     Definition final := R.cfg_state (R.run_fuel 100 tf (R.initial_config [0])).
-    Definition exhibits_gap := R.solve_fuel 100 tf [0] = Some final /\
-      E.M.lookup (R.sigma final) 1 = None.
+    Definition demands_side_target := R.solve_fuel 100 tf [0] = Some final /\
+      E.M.lookup (R.sigma final) 1 = Some E.D.One.
   End Case.
   Module Base := Case BaseFeatures.
   Module Reset := Case ResetFeatures.
   Module Dead := Case DeadFeatures.
   Module Both := Case BothFeatures.
-  Example all_four_paper_settings_exhibit_gap :
-    Base.exhibits_gap /\ Reset.exhibits_gap /\ Dead.exhibits_gap /\ Both.exhibits_gap.
+  Example all_four_paper_settings_demand_side_targets :
+    Base.demands_side_target /\ Reset.demands_side_target /\ Dead.demands_side_target /\ Both.demands_side_target.
   Proof. vm_compute. repeat split; reflexivity. Qed.
 End PaperRestarting.
 
 Print Assumptions Simple.successful_result_is_partial_post_solution.
-Print Assumptions Restarting.no_fuel_returns_a_partial_post_solution.
+Print Assumptions Restarting.successful_result_is_partial_post_solution.
 Print Assumptions Narrowing.no_fuel_returns_a_partial_post_solution.

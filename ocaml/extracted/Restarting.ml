@@ -822,30 +822,30 @@ module Make =
       state -> frame -> V.t -> ConstraintSystem.rhs -> continuation -> bool
       -> config **)
 
-  let continue_side st fr target next k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KAfterSide
-           (fr, next, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr, next,
-           k)) }
-  | false -> { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
+  let continue_side st fr target next k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target,
+                (KAfterSide (fr, next, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr,
+                next, k)) }
+    else { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
 
   (** val continue_dead :
       state -> frame -> D.t -> V.t -> V.t list -> continuation -> bool ->
       config **)
 
-  let continue_dead st fr direct target remaining k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead (fr,
-           direct, remaining, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
-           direct, remaining, k)) }
-  | false ->
-    { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining, k)) }
+  let continue_dead st fr direct target remaining k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead
+                (fr, direct, remaining, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
+                direct, remaining, k)) }
+    else { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining,
+           k)) }
 
   (** val next_config : ConstraintSystem.system -> config -> config option **)
 
@@ -1808,30 +1808,30 @@ module FirstDiscoveryAlgorithm =
       state -> frame -> V.t -> ConstraintSystem.rhs -> continuation -> bool
       -> config **)
 
-  let continue_side st fr target next k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KAfterSide
-           (fr, next, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr, next,
-           k)) }
-  | false -> { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
+  let continue_side st fr target next k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target,
+                (KAfterSide (fr, next, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr,
+                next, k)) }
+    else { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
 
   (** val continue_dead :
       state -> frame -> D.t -> V.t -> V.t list -> continuation -> bool ->
       config **)
 
-  let continue_dead st fr direct target remaining k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead (fr,
-           direct, remaining, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
-           direct, remaining, k)) }
-  | false ->
-    { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining, k)) }
+  let continue_dead st fr direct target remaining k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead
+                (fr, direct, remaining, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
+                direct, remaining, k)) }
+    else { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining,
+           k)) }
 
   (** val next_config : ConstraintSystem.system -> config -> config option **)
 
@@ -2813,30 +2813,30 @@ module FirstDiscovery =
       state -> frame -> V.t -> ConstraintSystem.rhs -> continuation -> bool
       -> config **)
 
-  let continue_side st fr target next k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KAfterSide
-           (fr, next, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr, next,
-           k)) }
-  | false -> { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
+  let continue_side st fr target next k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target,
+                (KAfterSide (fr, next, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr,
+                next, k)) }
+    else { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
 
   (** val continue_dead :
       state -> frame -> D.t -> V.t -> V.t list -> continuation -> bool ->
       config **)
 
-  let continue_dead st fr direct target remaining k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead (fr,
-           direct, remaining, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
-           direct, remaining, k)) }
-  | false ->
-    { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining, k)) }
+  let continue_dead st fr direct target remaining k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead
+                (fr, direct, remaining, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
+                direct, remaining, k)) }
+    else { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining,
+           k)) }
 
   (** val next_config : ConstraintSystem.system -> config -> config option **)
 
@@ -3821,30 +3821,30 @@ module FixedRank =
       state -> frame -> V.t -> ConstraintSystem.rhs -> continuation -> bool
       -> config **)
 
-  let continue_side st fr target next k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KAfterSide
-           (fr, next, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr, next,
-           k)) }
-  | false -> { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
+  let continue_side st fr target next k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target,
+                (KAfterSide (fr, next, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunRhs (fr,
+                next, k)) }
+    else { cfg_state = st; cfg_control = (RunRhs (fr, next, k)) }
 
   (** val continue_dead :
       state -> frame -> D.t -> V.t -> V.t list -> continuation -> bool ->
       config **)
 
-  let continue_dead st fr direct target remaining k = function
-  | true ->
-    if (&&) (rank_lt st fr.frame_owner target)
-         (negb (is_materialized st target))
-    then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead (fr,
-           direct, remaining, k)))) }
-    else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
-           direct, remaining, k)) }
-  | false ->
-    { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining, k)) }
+  let continue_dead st fr direct target remaining k changed =
+    if (||) changed (negb (is_materialized st target))
+    then if (&&) (rank_lt st fr.frame_owner target)
+              (negb (is_materialized st target))
+         then { cfg_state = st; cfg_control = (StartEpisode (target, (KDead
+                (fr, direct, remaining, k)))) }
+         else { cfg_state = (enqueue st target); cfg_control = (RunDead (fr,
+                direct, remaining, k)) }
+    else { cfg_state = st; cfg_control = (RunDead (fr, direct, remaining,
+           k)) }
 
   (** val next_config : ConstraintSystem.system -> config -> config option **)
 
