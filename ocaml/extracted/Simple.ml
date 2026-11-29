@@ -669,7 +669,7 @@ module Make =
           let changed =
             negb (D.leq (aggregate st1 target) (aggregate st0 target))
           in
-          if changed
+          if (||) changed (negb (is_materialized st0 target))
           then if (&&) (ltb owner.handle_rank target_handle.handle_rank)
                     (negb (is_materialized st0 target))
                then Some { cfg_state = st1; cfg_control = (RunSolveOne
@@ -1422,7 +1422,7 @@ module FirstDiscoveryAlgorithm =
           let changed =
             negb (D.leq (aggregate st1 target) (aggregate st0 target))
           in
-          if changed
+          if (||) changed (negb (is_materialized st0 target))
           then if (&&) (ltb owner.handle_rank target_handle.handle_rank)
                     (negb (is_materialized st0 target))
                then Some { cfg_state = st1; cfg_control = (RunSolveOne
@@ -2193,7 +2193,7 @@ module FirstDiscovery =
           let changed =
             negb (D.leq (aggregate st1 target) (aggregate st0 target))
           in
-          if changed
+          if (||) changed (negb (is_materialized st0 target))
           then if (&&) (ltb owner.handle_rank target_handle.handle_rank)
                     (negb (is_materialized st0 target))
                then Some { cfg_state = st1; cfg_control = (RunSolveOne
@@ -2967,7 +2967,7 @@ module FixedRank =
           let changed =
             negb (D.leq (aggregate st1 target) (aggregate st0 target))
           in
-          if changed
+          if (||) changed (negb (is_materialized st0 target))
           then if (&&) (ltb owner.handle_rank target_handle.handle_rank)
                     (negb (is_materialized st0 target))
                then Some { cfg_state = st1; cfg_control = (RunSolveOne

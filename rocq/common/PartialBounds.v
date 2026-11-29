@@ -3,9 +3,7 @@ From TcSolvers Require Import common.Assumptions common.ConstraintSemantics.
 Import ListNotations.
 Set Implicit Arguments.
 
-Module Type SEMANTICS (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D).
-  Include ConstraintSemantics.Make V D CS.
-End SEMANTICS.
+Module Type SEMANTICS := ConstraintSemantics.SEMANTICS.
 
 (** The semantic part of comparison with an arbitrary partial post-solution.
     No finite domain, finite support, or source-strictness premise is used. *)

@@ -78,10 +78,8 @@ End Make.
 (** The paper's state contract uses the actual stored domain. No operation
     laws or finiteness assumptions are part of the definition. *)
 Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
-  (CS : ConstraintSystems.S V D) (R : STORE V D M).
-  Module Sem.
-    Include ConstraintSemantics.Make V D CS.
-  End Sem.
+  (CS : ConstraintSystems.S V D)
+  (Sem : ConstraintSemantics.SEMANTICS V D CS) (R : STORE V D M).
 
   Definition state_valuation (final : R.state) : Sem.partial_valuation :=
     fun target => M.lookup (R.sigma final) target.
@@ -98,4 +96,93 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
 
   Definition least_final_state (tf : CS.system) (roots : list V.t)
     (final : R.state) : Prop := least_solution tf roots (state_valuation final).
+
+  Module LegacyTransfer.
+    Definition rhs := CS.rhs.
+    Definition observation := Sem.observation.
+    Definition observed_sides := Sem.observed_sides.
+    Definition observed_spawns := Sem.observed_spawns.
+    Definition observes_at := Sem.observes_at.
+    Definition rhs_observes := Sem.rhs_observes.
+    Definition rhs_eval_with := Sem.rhs_eval_with.
+    Definition rhs_dependencies_monotone := Sem.rhs_dependencies_monotone.
+    Definition rhs_effects_monotone := Sem.rhs_effects_monotone.
+  End LegacyTransfer.
+  Module Legacy := Make V D M LegacyTransfer R.
+
+  Definition monotonic_system := Legacy.monotonic_system.
+  Definition no_side_effects := Legacy.no_side_effects.
+  Definition replay := Legacy.replay.
+  Definition narrowing_fixed_with := Legacy.narrowing_fixed_with.
+
+  Definition owner_post_solution (tf : CS.system) (final : R.state) (owner : V.t) : Prop :=
+    exists owner_value, state_valuation final owner = Some owner_value /\
+      exists result, Sem.valid_observation (state_valuation final) (tf owner) result /\
+        Sem.observation_bounds (state_valuation final) owner_value result.
+
+  Lemma correct_owner tf roots final owner :
+    correct_final_state tf roots final -> solved final owner -> owner_post_solution tf final owner.
+  Proof.
+    intros [_ Hpost] [value Hvalue]. exists value. split; [exact Hvalue |].
+    apply Hpost; exact Hvalue.
+  Qed.
+
+  Lemma owner_observation_bounds tf final owner :
+    owner_post_solution tf final owner ->
+    forall result, Sem.valid_observation (state_valuation final) (tf owner) result ->
+    exists value, state_valuation final owner = Some value /\
+      Sem.observation_bounds (state_valuation final) value result.
+  Proof.
+    intros [value [Hvalue [witness [Hvalid Hbounds]]]] result Hresult.
+    exists value. split; [exact Hvalue |].
+    rewrite <- (Sem.valid_observation_unique Hvalid Hresult). exact Hbounds.
+  Qed.
+
+  Definition side_targets_defined (tf : CS.system) (final : R.state) : Prop :=
+    forall owner owner_value, state_valuation final owner = Some owner_value ->
+      forall result, Sem.valid_observation (state_valuation final) (tf owner) result ->
+      forall target contribution, In (target, contribution) (Sem.observed_sides result) ->
+        solved final target.
+
+  (** Numerical replay correctness becomes the paper contract once the solver
+      supplies side-target materialization. All semantic relations are shared. *)
+  Theorem of_legacy :
+    (forall final target, R.sigma_value final target =
+      Sem.default_value (state_valuation final) target) ->
+    forall tf roots final,
+      Legacy.correct_final_state tf roots final -> side_targets_defined tf final ->
+      correct_final_state tf roots final.
+  Proof.
+    intros Hlookup tf roots final [Hroots Howners] Hclosed.
+    split; [exact Hroots |].
+    intros owner owner_value Howner.
+    destruct (Howners owner (ex_intro _ owner_value Howner))
+      as [[direct [reads [sides Hreplay]]] [Hbounds Hspawns]].
+    destruct (Sem.replay_valid_observation Hreplay)
+      as [result [Hvalid [Hdirect [Hreads Hsides]]]].
+    exists result. split; [exact Hvalid |].
+    destruct (Hbounds direct reads sides Hreplay) as [Hd He].
+    split.
+    - change (D.leq (Sem.observed_direct result) owner_value = true).
+      rewrite Hdirect. rewrite Hlookup in Hd.
+      unfold Sem.default_value, Sem.Observation.default_value in Hd.
+      rewrite Howner in Hd. exact Hd.
+    - split.
+      + intros target contribution Hin.
+        change (In (target, contribution) (Sem.observed_sides result)) in Hin.
+        destruct (Hclosed owner owner_value Howner result Hvalid target contribution Hin)
+          as [target_value Htarget].
+        exists target_value. split; [exact Htarget |].
+        rewrite Hsides in Hin. specialize (He target contribution Hin).
+        rewrite Hlookup in He.
+        unfold Sem.default_value, Sem.Observation.default_value in He.
+        rewrite Htarget in He. exact He.
+      + intros target Hin. apply (Hspawns result); [|exact Hin].
+        split; [exact (proj1 Hvalid) |].
+        intros read value Hread. rewrite Hlookup.
+        change (value = match state_valuation final read with
+          Some value => value | None => D.bottom end).
+        unfold state_valuation.
+        rewrite (proj2 Hvalid read value Hread). reflexivity.
+  Qed.
 End Partial.

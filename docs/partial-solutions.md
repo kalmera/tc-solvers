@@ -2,10 +2,16 @@
 
 The target is the working copy of `slr-tc/paper/model.tex`, interpreted using
 the decisions in the migration brief. The paper repository is read-only.
-This checkpoint adds the shared semantics alongside the existing public proofs.
-The old public correctness and leastness results have **not** yet been replaced.
-In particular, a successful run of the current algorithms need not satisfy the
-new post-solution contract; the checked obstruction below explains why.
+The checked baseline is commit `e287cba` on `narrowing-fix`. Execution changes
+are developed separately on `codex/side-target-demand`.
+
+Simple now demands every side target, including bottom contributions. Its public
+successful-run and total-correctness results use the shared partial post-solution
+contract; public termination and fuel existence use observation-based finite
+support. Restarting and Narrowing Fixed Point retain their legacy public
+correctness contracts until their execution repairs are checked.
+Strong cross-domain solver leastness remains unfinished for all three solvers;
+the old fixed-support, source-strictness results remain explicitly legacy.
 
 ## Reading the shared definitions
 
@@ -39,8 +45,10 @@ The legacy `observes_at` uses a total valuation and remains for the old proofs.
 `SolverSpecifications.Partial` maps a state to the **actual** partial lookup
 `fun x => M.lookup (sigma final) x`. Its `correct_final_state` and
 `least_final_state` apply the shared contracts to that lookup. The three main
-correctness facades expose this module as `PartialSpec`, alongside their
-existing `Spec`; the existing `successful_run_correct` still proves `Spec`.
+correctness facades expose this module as `PartialSpec`. It takes the existing
+semantic module as a parameter, sharing the same observation and replay
+relations. Simple also exposes it as `Spec`; its old state contract is available
+under `LegacySpec`. The other two solvers still use their legacy `Spec`.
 
 ## Checked semantic results
 
@@ -80,7 +88,7 @@ The main correctness facades expose these as `fuel_stable` and
 `values_fuel_stable`. Narrowing Fixed Point also exposes `solve_values_fuel`,
 matching the existing Simple and Restarting store-returning entry points.
 
-## Checked obstruction in the current algorithms
+## Side-target regression and remaining execution repairs
 
 Use join updates on the shared finite chain, roots `[0]`, and
 
@@ -91,14 +99,16 @@ T(x) = Ret One, for x != 0
 
 The system has finite support `[0; 1]` and is operationally monotone. All
 standing domain, update, collection, and first-discovery laws have concrete
-checked instances. Each current solver succeeds, stores `0 -> bottom`, and
-leaves `1` missing. A bottom contribution does not change the aggregate, so
+checked instances. At the baseline, each solver succeeded, stored `0 -> bottom`, and
+left `1` missing. The repaired Simple solver now stores `1 -> One` as well;
+Restarting and Narrowing Fixed Point still exhibit the omission. A bottom contribution does not change the aggregate, so
 it does not trigger solving the target.
 The valuation `0 -> bottom, 1 -> One` is a checked partial post-solution of
 this same system.
 
-`rocq/solvers/slr/common/tests/SideMaterialization.v` proves this for all three
-join-update instances. Its `no_fuel_returns_a_partial_post_solution` results
+`rocq/solvers/slr/common/tests/SideMaterialization.v` checks Simple's successful
+partial post-solution and the remaining two join-update counterexamples.
+The latter `no_fuel_returns_a_partial_post_solution` results
 use fuel stability to rule out *any* successful fuel returning a valid partial
 post-solution for this input, not just the chosen concrete fuel. These concrete
 counterexample theorems are closed under the global context.
@@ -108,11 +118,15 @@ paper Restarting settings with controlled-owner recomputation disabled.
 Merely inserting `1 -> bottom` would also be insufficient: `T(1)` returns
 `One`. The necessary execution change is to demand and solve side targets
 even when the contribution is bottom or leaves the aggregate unchanged.
-The replacement successful-run correctness and total-correctness theorems
-cannot be proved for the current algorithms.
+Simple's side-cell invariant now tracks each target as materialized, queued,
+or pending evaluation. At a terminal state every side-cell target is solved.
+The shared `SolverSpecifications.Partial.of_legacy` bridge combines this
+closure with existing replay correctness to establish the paper contract,
+without a finite-support premise for successful runs.
 
-The next implementation checkpoint must establish this demand behavior and its
-invariants, then connect the candidate-domain comparison to reachability,
+The next implementation checkpoints establish this demand behavior and its
+invariants for Restarting and Narrowing Fixed Point, then connect the
+candidate-domain comparison to reachability,
 complete strong leastness, and migrate the public correctness and precision
 interfaces. The old source-strictness path remains explicitly legacy; it is
 not a hypothesis of the new semantics or candidate comparison lemma.
@@ -120,6 +134,11 @@ The four Restarting registrations still disable controlled-owner recomputation;
 Narrowing Fixed Point still enables it.
 
 ## Regression and validation entry points
+
+`rocq/solvers/slr/simple/tests/SideDemand.v` checks recursive bottom side
+demands, actual non-bottom values returned by the demanded constraints, and a
+self-target which is already materialized. The OCaml API regression also uses
+distinct representations of equivalent bottom values.
 
 `rocq/common/tests/PartialSemantics.v` checks missing versus defined-bottom
 reads, inconsistent repeated structural reads, a bottom-valued owner emitting
@@ -139,8 +158,8 @@ validation for this checkpoint passed:
 * `make regenerate test`, including OCaml smoke, API, and differential checks
   and the Python installation tests;
 * repeated regeneration, with all 58 generated files unchanged;
-* recursive `rocq check` of the shared semantics, comparison module, state
-  specifications, and all three public theorem libraries;
+* recursive `rocq check` of the updated shared state specifications and
+  Simple public theorem library;
 * separate `rocq check -norec` checks of both new regression libraries after
   their dependencies had passed the preceding recursive check.
 

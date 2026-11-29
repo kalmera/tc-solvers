@@ -26,29 +26,38 @@ Module Make
   Module R := Internal.R.
 
   Module PartialSpec := Internal.PartialSpec.
-  Module Spec := Internal.Spec.
+  Module LegacySpec := Internal.Spec.
+  Module Spec := Internal.PartialSpec.
   Include Spec.
 
   Definition terminates_to := Sem.terminates_to.
 
   Theorem semantic_termination : forall tf roots,
-    Sem.finite_system tf roots -> exists final, terminates_to tf roots final.
-  Proof. exact Internal.solver_terminates. Qed.
+    Sem.finite_support tf roots -> exists final, terminates_to tf roots final.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@Internal.solver_terminates tf roots finite).
+  Qed.
 
   Definition fuel_stable := @R.solve_fuel_stable.
   Definition values_fuel_stable := @R.solve_values_fuel_stable.
 
   Theorem sufficient_fuel : forall tf roots,
-    Sem.finite_system tf roots ->
+    Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final.
-  Proof. exact Internal.sufficient_fuel. Qed.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@Internal.sufficient_fuel tf roots finite).
+  Qed.
 
   Theorem successful_run_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
-  Proof. exact Internal.solve_fuel_spawn_correct. Qed.
+  Proof. exact Internal.solve_fuel_partial_correct. Qed.
 
   Corollary total_correct : forall tf roots,
-    Sem.finite_system tf roots ->
+    Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final /\
       correct_final_state tf roots final.
   Proof.

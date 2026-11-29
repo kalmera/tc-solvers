@@ -8,10 +8,9 @@ Set Implicit Arguments.
 (** A root spawns a reader, the reader spawns a child, and the child spawns
     the already materialized reader. These cover recursive and already materialized spawns. *)
 Module Simple.
-  Module C := TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.
   Module E := Chain.
-  Module R := C.R.
-  Module Sem := C.Sem.
+  Module R := TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.R.
+  Module Sem := TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.Sem.
   Module Run := R.
   Definition tf owner : R.ConstraintSystem.rhs :=
     match owner with
@@ -23,16 +22,15 @@ Module Simple.
   Definition final := R.cfg_state (Run.run_fuel 300 tf (R.initial_config [0])).
   Example successful : Run.solve_fuel 300 tf [0] = Some final.
   Proof. vm_compute. reflexivity. Qed.
-  Example spawned_descendants_solved : C.solved final 1 /\ C.solved final 2.
+  Example spawned_descendants_solved : TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.solved final 1 /\ TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.solved final 2.
   Proof. vm_compute. split; eexists; reflexivity. Qed.
-  Example spawn_closed_result : C.correct_final_state tf [0] final.
-  Proof. exact (@C.successful_run_correct 300 tf [0] final successful). Qed.
+  Example spawn_closed_result : TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.correct_final_state tf [0] final.
+  Proof. exact (@TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
-    C.owner_post_solution tf final 1 /\ C.owner_post_solution tf final 2.
+    TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.owner_post_solution tf final 2.
   Proof.
-    destruct spawn_closed_result as [_ Hpost].
-    split; apply Hpost; exact (proj1 spawned_descendants_solved) ||
-      exact (proj2 spawned_descendants_solved).
+    split; eapply TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
+      |exact spawn_closed_result |exact (proj2 spawned_descendants_solved)].
   Qed.
 
   (** The previous numerical replay accepts this root even though its spawn
@@ -71,20 +69,22 @@ Module Simple.
     specialize (Hspawns 1 (or_introl eq_refl)).
     cbn in Hspawns. destruct Hspawns as [Hbad | Hbad]; [discriminate |contradiction].
   Qed.
-  Example incomplete_owner_is_rejected : ~ C.owner_post_solution tf root_only 0.
+  Example incomplete_owner_is_rejected : ~ TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.owner_post_solution tf root_only 0.
   Proof.
-    intros [_ [_ Hspawns]].
-    destruct (Hspawns root_observation observes_missing_spawn 1 (or_introl eq_refl))
-      as [value Hlookup].
+    intro Howner.
+    assert (Hvalid : Sem.valid_observation (TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.state_valuation root_only) (tf 0) root_observation).
+    { split; [exact (proj1 observes_missing_spawn) |intros x v Hin; contradiction]. }
+    destruct (@TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.owner_observation_bounds tf root_only 0 Howner root_observation Hvalid)
+      as [value [_ [_ [_ Hspawns]]]].
+    destruct (Hspawns 1 (or_introl eq_refl)) as [target_value Hlookup].
     vm_compute in Hlookup. discriminate.
   Qed.
 End Simple.
 
 Module Restarting.
-  Module C := TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.
   Module E := Chain.
-  Module R := C.R.
-  Module Sem := C.Sem.
+  Module R := TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.R.
+  Module Sem := TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.Sem.
   Module Run := R.
   Definition tf owner : R.ConstraintSystem.rhs :=
     match owner with
@@ -96,12 +96,12 @@ Module Restarting.
   Definition final := R.cfg_state (Run.run_fuel 300 tf (R.initial_config [0])).
   Example successful : Run.solve_fuel 300 tf [0] = Some final.
   Proof. vm_compute. reflexivity. Qed.
-  Example spawned_descendants_solved : C.solved final 1 /\ C.solved final 2.
+  Example spawned_descendants_solved : TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.solved final 1 /\ TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.solved final 2.
   Proof. vm_compute. split; eexists; reflexivity. Qed.
-  Example spawn_closed_result : C.correct_final_state tf [0] final.
-  Proof. exact (@C.successful_run_correct 300 tf [0] final successful). Qed.
+  Example spawn_closed_result : TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.correct_final_state tf [0] final.
+  Proof. exact (@TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
-    C.owner_post_solution tf final 1 /\ C.owner_post_solution tf final 2.
+    TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.restarting.Theorems.Instances.Correct.owner_post_solution tf final 2.
   Proof.
     destruct spawn_closed_result as [_ Hpost].
     split; apply Hpost; exact (proj1 spawned_descendants_solved) ||
@@ -110,7 +110,11 @@ Module Restarting.
 End Restarting.
 
 Module Narrowing.
-  Module C := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Correctness Chain.V Chain.D Chain.U Chain.S Chain.M Base.AllEnabledFeatures Chain.DL Chain.UL Chain.SL Chain.ML.
+  Module C.
+    Include TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Correctness
+      Chain.V Chain.D Chain.U Chain.S Chain.M Base.AllEnabledFeatures
+      Chain.DL Chain.UL Chain.SL Chain.ML.
+  End C.
   Module E := Chain.
   Module R := C.R.
   Module Sem := C.Sem.

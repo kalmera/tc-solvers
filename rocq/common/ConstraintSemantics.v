@@ -454,3 +454,9 @@ Module Make
   }.
 
 End Make.
+
+(** A semantic instance can be shared by state specifications and comparison
+    proofs without generating a second observation or replay relation. *)
+Module Type SEMANTICS (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D).
+  Include Make V D CS.
+End SEMANTICS.

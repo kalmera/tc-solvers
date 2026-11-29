@@ -3293,8 +3293,9 @@ Module Make
     destruct (R.observe st target) as [observed target_handle]
       eqn:Hobserve.
     set (ready := R.side_ready_state observed owner target_handle raw).
-    destruct (negb (D.leq (R.aggregate ready target)
-      (R.aggregate observed target))) eqn:Hchanged.
+    destruct (orb (negb (D.leq (R.aggregate ready target)
+      (R.aggregate observed target)))
+      (negb (R.is_materialized observed target))) eqn:Hchanged.
     - destruct (andb
         (Nat.ltb (R.handle_rank owner) (R.handle_rank target_handle))
         (negb (R.is_materialized observed target))) eqn:Hchild_case.
@@ -7275,21 +7276,36 @@ Module Make
           |exact (@queue_at_most_observe bound s target next entry
             Hqueue Hobserve)]
       end.
-    exfalso.
-    destruct Hsupported as [_ Hcontrol]. cbn in Hcontrol.
-    destruct Hcontrol as [Howner [Hrhs _]].
-    destruct (Payment.rhs_supported_side_inv Hrhs) as [Htarget _].
-    eapply (@unpaid_observed_side_enqueue_cannot_grow
-      (Sem.support finite) tf st s owner h0 t t0).
-    - exact (Sem.support_nodup finite).
-    - exact Howner.
-    - exact Htarget.
-    - exact Hcase0.
-    - exact Hunpaid.
-    - unfold Accounting.side_grows.
-      rewrite (@observed_handle_variable st t s h0 Hcase0).
-      destruct (D.leq (R.aggregate (R.side_ready_state s owner h0 t0) t)
-        (R.aggregate s t)); cbn in Hcase1 |- *; congruence.
+    destruct (Nat.ltb (R.handle_rank owner) (R.handle_rank h0)) eqn:Hhigher.
+    - assert (Hmaterialized : R.is_materialized s t = true).
+      { apply Bool.andb_false_iff in Hcase2. destruct Hcase2 as [Hbad |Hknown].
+        - change (Nat.ltb (R.handle_rank owner) (R.handle_rank h0) = false) in Hbad.
+          congruence.
+        - now apply Bool.negb_false_iff in Hknown. }
+      exfalso.
+      destruct Hsupported as [_ Hcontrol]. cbn in Hcontrol.
+      destruct Hcontrol as [Howner [Hrhs _]].
+      destruct (Payment.rhs_supported_side_inv Hrhs) as [Htarget _].
+      eapply (@unpaid_observed_side_enqueue_cannot_grow
+        (Sem.support finite) tf st s owner h0 t t0).
+      + exact (Sem.support_nodup finite).
+      + exact Howner.
+      + exact Htarget.
+      + exact Hcase0.
+      + exact Hunpaid.
+      + unfold Accounting.side_grows.
+        rewrite (@observed_handle_variable st t s h0 Hcase0).
+        rewrite Hmaterialized in Hcase1.
+        destruct (D.leq (R.aggregate (R.side_ready_state s owner h0 t0) t)
+          (R.aggregate s t)); cbn in Hcase1 |- *; congruence.
+    - apply queue_at_most_enqueue_handle.
+      + eapply observed_not_higher_is_at_most.
+        * exact (handles_rank_valid Hhandles).
+        * exact (proj1 (handles_control_valid Hhandles)).
+        * exact Hcase0.
+        * exact Hhigher.
+      + apply queue_at_most_side_ready.
+        exact (@queue_at_most_observe owner st t s h0 Hqueue Hcase0).
   Qed.
 
   Lemma unpaid_root_step_preserves_unqueued :
@@ -7375,20 +7391,31 @@ Module Make
       + apply Hunqueued.
         exact (@queued_variable_observe_inv st t s h0
           (R.handle_variable owner) Hcase0 Hold).
-    - destruct Hsupported as [_ Hcontrol]. cbn in Hcontrol.
-      destruct Hcontrol as [Howner [Hrhs _]].
-      destruct (Payment.rhs_supported_side_inv Hrhs) as [Htarget _].
-      eapply (@unpaid_observed_side_enqueue_cannot_grow
-        (Sem.support finite) tf st s owner h0 t t0).
-      + exact (Sem.support_nodup finite).
-      + exact Howner.
-      + exact Htarget.
-      + exact Hcase0.
-      + exact Hunpaid.
-      + unfold Accounting.side_grows.
-        rewrite (@observed_handle_variable st t s h0 Hcase0).
-        destruct (D.leq (R.aggregate (R.side_ready_state s owner h0 t0) t)
-          (R.aggregate s t)); cbn in Hcase1 |- *; congruence.
+    - destruct (R.is_materialized s t) eqn:Hmaterialized.
+      + destruct Hsupported as [_ Hcontrol]. cbn in Hcontrol.
+        destruct Hcontrol as [Howner [Hrhs _]].
+        destruct (Payment.rhs_supported_side_inv Hrhs) as [Htarget _].
+        eapply (@unpaid_observed_side_enqueue_cannot_grow
+          (Sem.support finite) tf st s owner h0 t t0).
+        * exact (Sem.support_nodup finite).
+        * exact Howner.
+        * exact Htarget.
+        * exact Hcase0.
+        * exact Hunpaid.
+        * unfold Accounting.side_grows.
+          rewrite (@observed_handle_variable st t s h0 Hcase0).
+          destruct (D.leq (R.aggregate (R.side_ready_state s owner h0 t0) t)
+            (R.aggregate s t)); cbn in Hcase1 |- *; congruence.
+      + destruct (@queued_variable_enqueue_handle_origin
+          (R.side_ready_state s owner h0 t0) h0
+          (R.handle_variable owner) Hqueued) as [Hequal |Hold].
+        * pose proof (@reachable_observed_unmaterialized_not_owner tf roots st
+            owner (R.ConstraintSystem.Side t t0 r0) base t s h0
+            Hreachable Hcase0 Hmaterialized) as Hneq.
+          symmetry in Hequal. contradiction.
+        * apply Hunqueued. apply queued_variable_side_ready_inv in Hold.
+          exact (@queued_variable_observe_inv st t s h0
+            (R.handle_variable owner) Hcase0 Hold).
     - apply queued_variable_materialize_inv in Hqueued.
       destruct (@queued_variable_enqueue_handle_origin s h0
         (R.handle_variable owner) Hqueued) as [Hequal | Hold].
@@ -8525,7 +8552,8 @@ Module Make
           [exact (handles_queue_valid Hvalid) |exact Hcase0].
       + eapply observed_handle_valid; eauto.
       + eapply continuation_exit_observe; eauto.
-    - apply Bool.negb_false_iff in Hcase1.
+    - apply Bool.orb_false_iff in Hcase1. destruct Hcase1 as [Hcase1 _].
+      apply Bool.negb_false_iff in Hcase1.
       pose proof (@observed_handle_variable st t s h0 Hcase0) as Hvariable.
       eapply continuation_exit_side_covered.
       + rewrite Hvariable. exact Hcase1.
@@ -9639,7 +9667,8 @@ Module Make
         * right. right. apply aggregate_sound_enqueue_handle.
           eapply ExitReady.aggregate_sound_side_other; [exact Hneq |].
           eapply ExitReady.aggregate_sound_observe; eauto.
-    - apply Bool.negb_false_iff in Hcase1.
+    - apply Bool.orb_false_iff in Hcase1. destruct Hcase1 as [Hcase1 _].
+      apply Bool.negb_false_iff in Hcase1.
       pose proof (@observed_handle_variable st t s h0 Hcase0)
         as Hvariable.
       destruct (V.eq_dec target (R.handle_variable h0)) as [Heq | Hneq].
@@ -12558,6 +12587,244 @@ Module Make
 
   End Total.
 
+  (** Every stored side cell has a target which is already materialized or
+      still has a demand waiting in the queue or control. This counts bottom
+      cells too, independently of the numerical aggregate invariant. *)
+  Module SideClosure.
+    Definition cell_target (st : R.state) (target : V.t) : Prop :=
+      exists source value,
+        M.lookup (R.lookup_map (R.contributions st) target) source = Some value.
+
+    Definition scheduled (c : R.config) (target : V.t) : Prop :=
+      Sem.solved (R.cfg_state c) target \/
+      Total.queued (R.cfg_state c) target \/
+      Total.control_pending target (R.cfg_control c).
+
+    Lemma continuation_active_solved st k target :
+      Progress.continuation_solved st k -> Total.continuation_active target k ->
+      Sem.solved st target.
+    Proof.
+      induction k; cbn; intros Hsolved Hactive; try contradiction.
+      all: destruct Hsolved as [Howner Hrest]; destruct Hactive as [-> |Hactive].
+      all: try exact Howner.
+      all: apply IHk; assumption.
+    Qed.
+
+    Lemma continuation_active_except st current k target :
+      Progress.continuation_solved_except st current k ->
+      Total.continuation_active target k ->
+      target = R.handle_variable current \/ Sem.solved st target.
+    Proof.
+      induction k; cbn; intros Hsolved Hactive; try contradiction;
+        destruct Hsolved as [[Heq |Howner] Hrest]; destruct Hactive as [-> |Hactive].
+      all: try (left; now subst).
+      all: try (right; exact Howner).
+      all: apply IHk; assumption.
+    Qed.
+
+    Lemma active_solved_or_pending st ctrl target :
+      Progress.control_solved st ctrl -> Total.control_active target ctrl ->
+      Sem.solved st target \/ Total.control_pending target ctrl.
+    Proof.
+      destruct ctrl; cbn; intros Hsolved Hactive; try contradiction.
+      - destruct Hactive as [-> |Hactive]; [right; now left |].
+        destruct (@continuation_active_except st h c target Hsolved Hactive) as [Heq |Hknown].
+        + right; now left.
+        + now left.
+      - destruct Hsolved as [Howner Hrest]. destruct Hactive as [-> |Hactive];
+          left; [exact Howner |eapply continuation_active_solved; eassumption].
+      - destruct Hsolved as [Howner Hrest]. destruct Hactive as [-> |Hactive];
+          left; [exact Howner |eapply continuation_active_solved; eassumption].
+      - destruct Hsolved as [Howner Hrest]. destruct Hactive as [-> |Hactive];
+          left; [exact Howner |eapply continuation_active_solved; eassumption].
+      - destruct Hsolved as [Howner Hrest]. destruct Hactive as [-> |Hactive];
+          left; [exact Howner |eapply continuation_active_solved; eassumption].
+      - destruct Hsolved as [Howner Hrest]. destruct Hactive as [-> |Hactive];
+          left; [exact Howner |eapply continuation_active_solved; eassumption].
+    Qed.
+
+    Lemma scheduled_step tf before after target :
+      handles_valid before -> Total.started_solved (R.cfg_state before) ->
+      Progress.control_solved (R.cfg_state after) (R.cfg_control after) ->
+      Sem.step tf before after -> scheduled before target -> scheduled after target.
+    Proof.
+      intros Hhandles Hstarted Hcontrol Hstep [Hknown |[Hqueued |Hpending]].
+      - left. eapply Progress.next_config_solved_preserved; eassumption.
+      - destruct (@Total.queued_step_scheduled tf before after target Hhandles Hqueued Hstep) as [Hq |Ha].
+        + right; now left.
+        + destruct (@active_solved_or_pending (R.cfg_state after) (R.cfg_control after) target Hcontrol Ha) as [Hs |Hp];
+            [now left |right; now right].
+      - destruct (@Total.control_pending_step tf target before after Hstarted Hpending Hstep) as [Hs |Hp];
+          [now left |right; now right].
+    Qed.
+
+    Lemma contributions_materialize st target :
+      R.contributions (R.materialize st target) = R.contributions st.
+    Proof. unfold R.materialize; destruct (R.is_materialized st target); reflexivity. Qed.
+    Lemma contributions_start st owner :
+      R.contributions (R.start_evaluation st owner) = R.contributions st.
+    Proof. unfold R.start_evaluation, R.reset_local_sides; cbn. apply contributions_materialize. Qed.
+    Lemma contributions_get st owner target :
+      R.contributions (R.get_ready_state st owner target) = R.contributions st.
+    Proof.
+      unfold R.get_ready_state. rewrite contributions_materialize.
+      destruct (Nat.ltb (R.handle_rank owner) (R.handle_rank target)); reflexivity.
+    Qed.
+    Lemma contributions_set st owner direct :
+      R.contributions (R.set_value st owner direct) = R.contributions st.
+    Proof.
+      unfold R.set_value.
+      destruct (R.equivalent (D.join direct (R.aggregate st owner)) (R.sigma_value st owner)); [reflexivity |].
+      destruct (S.mem owner (R.controlled st)).
+      - destruct (U.update false owner (R.stored_phase st owner) (R.sigma_value st owner)
+          (D.join direct (R.aggregate st owner))) as [phase value]. cbn.
+        destruct (R.equivalent value (R.sigma_value st owner)); [reflexivity |].
+        unfold R.write_changed_value; cbn.
+        rewrite Accounting.contributions_enqueue_all. reflexivity.
+      - unfold R.write_changed_value; cbn.
+        rewrite Accounting.contributions_enqueue_all. reflexivity.
+    Qed.
+    Lemma contributions_observe st target next entry :
+      R.observe st target = (next, entry) -> R.contributions next = R.contributions st.
+    Proof.
+      unfold R.observe. destruct (R.Ranking.observe (R.ranking st) target);
+        intro H; inversion H; reflexivity.
+    Qed.
+
+    Lemma cell_side_origin st owner target raw observed :
+      cell_target (R.side_ready_state st owner target raw) observed ->
+      observed = R.handle_variable target \/ cell_target st observed.
+    Proof.
+      intro Hcell.
+      destruct (V.eq_dec observed (R.handle_variable target)) as [Heq |Hneq];
+        [now left |right].
+      unfold cell_target in Hcell |- *.
+      unfold R.side_ready_state, R.record_side_payload in Hcell.
+      destruct (Nat.ltb (R.handle_rank target) (R.handle_rank owner));
+        cbn [R.promote_controlled R.with_controlled R.with_side_phases
+          R.with_contributions R.with_local_sides R.contributions] in Hcell;
+        rewrite Accounting.lookup_update_map_other_outer in Hcell by exact Hneq;
+        exact Hcell.
+    Qed.
+
+    Lemma new_cell_scheduled tf before after target :
+      handles_valid before -> Sem.step tf before after ->
+      cell_target (R.cfg_state after) target ->
+      cell_target (R.cfg_state before) target \/ scheduled after target.
+    Proof.
+      intros Hhandles Hstep Hcell. destruct before as [st ctrl].
+      unfold Sem.step, R.next_config in Hstep. cbn in Hstep.
+      destruct ctrl; cbn in Hstep;
+        repeat match type of Hstep with
+        | context [match ?subject with _ => _ end] => destruct subject eqn:?Hcase
+        | context [if ?condition then _ else _] => destruct condition eqn:?Hcase
+        end;
+        try discriminate; inversion Hstep; subst;
+        cbn [R.cfg_state R.cfg_control] in Hcell |- *.
+      all: try (left; exact Hcell).
+      all: try (left; unfold cell_target in Hcell |- *;
+        cbn [R.with_queue R.with_started R.contributions] in Hcell;
+        repeat rewrite contributions_materialize in Hcell;
+        repeat rewrite contributions_start in Hcell;
+        repeat rewrite contributions_get in Hcell;
+        repeat rewrite contributions_set in Hcell;
+        exact Hcell).
+      all: try match goal with
+      | Hobserve : R.observe ?before ?written = (?next, ?entry) |- _ =>
+          left; unfold cell_target in Hcell |- *;
+          repeat rewrite contributions_materialize in Hcell;
+          repeat rewrite contributions_get in Hcell;
+          change (exists source value,
+            M.lookup (R.lookup_map (R.contributions next) target) source = Some value) in Hcell;
+          rewrite (@contributions_observe before written next entry Hobserve) in Hcell; exact Hcell
+      end.
+      all: match goal with
+      | Hobserve : R.observe ?initial ?written = (?next, ?entry) |- _ =>
+          lazymatch type of Hcell with
+          | context [R.side_ready_state ?seen ?active ?handle ?raw] =>
+              assert (Hvar : R.handle_variable entry = written)
+                by (eapply observed_handle_variable; exact Hobserve);
+              change (cell_target (R.side_ready_state next active entry raw) target) in Hcell;
+              destruct (@cell_side_origin next active entry raw target Hcell) as [Heq |Hold];
+              [subst target; right |left; unfold cell_target in Hold |- *;
+                rewrite (@contributions_observe initial written next entry Hobserve) in Hold; exact Hold]
+          end
+      end.
+      - right; right. cbn [Total.control_pending R.cfg_control]. now left.
+      - right; left. unfold Total.queued.
+        apply ExitReady.enqueue_handle_queues_variable.
+        + apply rank_valid_side_ready.
+          eapply rank_valid_observe; [exact (handles_rank_valid Hhandles) |exact Hcase0].
+        + apply queue_valid_side_ready.
+          eapply queue_valid_observe; [exact (handles_queue_valid Hhandles) |exact Hcase0].
+        + eapply handle_valid_extended; [apply rank_extends_side_ready |].
+          eapply observed_handle_valid; exact Hcase0.
+      - left. apply Progress.solved_side_ready.
+        apply Progress.solved_is_materialized.
+        rewrite Hvar. apply Bool.orb_false_iff in Hcase1.
+        destruct Hcase1 as [_ Hknown]. now apply Bool.negb_false_iff in Hknown.
+    Qed.
+
+    Definition guarded (c : R.config) : Prop :=
+      forall target, cell_target (R.cfg_state c) target -> scheduled c target.
+
+    Lemma initial_guarded roots : guarded (R.initial_config roots).
+    Proof.
+      intros target [source [value Hlookup]].
+      cbn [R.initial_config R.cfg_state R.empty_state R.contributions] in Hlookup.
+      unfold R.lookup_map in Hlookup. rewrite ML.lookup_empty in Hlookup.
+      cbn in Hlookup. rewrite ML.lookup_empty in Hlookup. discriminate.
+    Qed.
+
+    Lemma guarded_step tf roots before after :
+      Total.invariant tf roots before ->
+      Progress.control_solved (R.cfg_state before) (R.cfg_control before) ->
+      guarded before -> Sem.step tf before after -> guarded after.
+    Proof.
+      intros Hinv Hcontrol Hguard Hstep target Hcell.
+      destruct (@new_cell_scheduled tf before after target
+        (Total.invariant_handles Hinv) Hstep Hcell) as [Hold |Hnew]; [|exact Hnew].
+      eapply scheduled_step.
+      - exact (Total.invariant_handles Hinv).
+      - exact (Total.invariant_started Hinv).
+      - eapply Progress.next_config_control_solved; [exact Hcontrol |exact Hstep].
+      - exact Hstep.
+      - apply Hguard; exact Hold.
+    Qed.
+
+    Lemma guarded_steps tf roots before after :
+      Sem.steps tf before after -> Total.invariant tf roots before ->
+      Progress.control_solved (R.cfg_state before) (R.cfg_control before) ->
+      guarded before -> guarded after.
+    Proof.
+      intro Hpath. induction Hpath; intros Hinv Hcontrol Hguard; [exact Hguard |].
+      apply IHHpath.
+      - eapply Total.invariant_step; eassumption.
+      - eapply Progress.next_config_control_solved; eassumption.
+      - eapply guarded_step; eassumption.
+    Qed.
+
+    Theorem reachable_guarded tf roots c :
+      Sem.steps tf (R.initial_config roots) c -> guarded c.
+    Proof.
+      intro Hpath. eapply guarded_steps; [exact Hpath | | |].
+      - apply Total.initial_invariant.
+      - exact I.
+      - apply initial_guarded.
+    Qed.
+
+    Theorem terminal_cells_solved tf roots final :
+      Sem.terminates_to tf roots final ->
+      forall target, cell_target final target -> Sem.solved final target.
+    Proof.
+      intros [Hpath Hquiet] target Hcell.
+      destruct (@reachable_guarded tf roots (Sem.terminal_config final)
+        Hpath target Hcell) as [Hknown |[Hqueued |Hpending]]; [exact Hknown | |].
+      - exfalso. exact (@Total.quiescent_not_queued final Hquiet target Hqueued).
+      - contradiction.
+    Qed.
+  End SideClosure.
+
   Lemma run_fuel_steps :
     forall fuel tf start,
       Sem.steps tf start (R.run_fuel fuel tf start).
@@ -12684,7 +12951,7 @@ Module Make
   End TransferView.
   Module Spec := SolverSpecifications.Make V D M TransferView Store.
   Module PartialSpec.
-    Include SolverSpecifications.Partial V D M Sem.ConstraintSyntax Store.
+    Include SolverSpecifications.Partial V D M Sem.ConstraintSyntax Sem Store.
   End PartialSpec.
 
   Theorem solve_fuel_spawn_correct : forall fuel tf roots final,
@@ -12711,6 +12978,45 @@ Module Make
         eapply Total.rhs_trace_spawn_closed;
           [exact Htrace | |exact Hobs |exact Hin].
         intros read value Hread. eapply Sem.rhs_eval_reads_lookup; eassumption.
+  Qed.
+
+  Theorem solve_fuel_side_targets_defined : forall fuel tf roots final,
+    R.solve_fuel fuel tf roots = Some final -> PartialSpec.side_targets_defined tf final.
+  Proof.
+    intros fuel tf roots final Hrun owner owner_value Howner result Hvalid target contribution Hin.
+    pose proof (@successful_run_terminates_to fuel tf roots final Hrun) as Hterm.
+    destruct (@Total.terminal_solved_summaries tf roots final Hterm) as [Haggregate Hsummaries].
+    destruct (Hsummaries owner (ex_intro _ owner_value Howner))
+      as [direct [reads [effects [Htrace [Hreads [Hrecorded Hdirect]]]]]].
+    assert (Hreplay : Sem.rhs_eval final (tf owner) direct reads effects).
+    { eapply Total.guarded_trace_evaluates; [exact Htrace |exact Hreads |].
+      apply Total.quiescent_not_queued. exact (proj2 Hterm). }
+    pose proof (Sem.valid_observation_replay Hvalid) as Hvalid_replay.
+    destruct (Sem.replay_unique Hreplay Hvalid_replay) as [_ [_ Hsides]].
+    rewrite <- Hsides in Hin.
+    apply Forall_forall with (x := (target, contribution)) in Hrecorded; [|exact Hin].
+    destruct Hrecorded as [cell [Hlookup _]].
+    eapply SideClosure.terminal_cells_solved; [exact Hterm |].
+    exists owner, cell. exact Hlookup.
+  Qed.
+
+  Theorem solve_fuel_partial_correct : forall fuel tf roots final,
+    R.solve_fuel fuel tf roots = Some final -> PartialSpec.correct_final_state tf roots final.
+  Proof.
+    intros fuel tf roots final Hrun. eapply PartialSpec.of_legacy.
+    - intros st target. reflexivity.
+    - exact (@solve_fuel_spawn_correct fuel tf roots final Hrun).
+    - exact (@solve_fuel_side_targets_defined fuel tf roots final Hrun).
+  Qed.
+
+  Theorem total_partial_correct : forall tf roots,
+    Sem.finite_system tf roots ->
+    exists fuel final, R.solve_fuel fuel tf roots = Some final /\
+      PartialSpec.correct_final_state tf roots final.
+  Proof.
+    intros tf roots finite. destruct (@sufficient_fuel tf roots finite) as [fuel [final Hrun]].
+    exists fuel, final. split; [exact Hrun |].
+    exact (@solve_fuel_partial_correct fuel tf roots final Hrun).
   Qed.
 
 End Make.

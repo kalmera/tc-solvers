@@ -97,3 +97,23 @@ let () =
   check_equivalence (module ES);
   check_equivalence (module ER);
   check_equivalence (module EN)
+
+
+(* Bottom-equivalent contributions still demand targets. Check actual RHS
+   evaluation, recursive side demand, and an already materialized self-target. *)
+let check_bottom_side_demand (module S : EQUIVALENT_SOLVER) =
+  let evaluations = ref [] in
+  let system owner = Some (fun _ side _ ->
+    evaluations := owner :: !evaluations;
+    if List.length !evaluations > 20 then failwith "repeated unchanged side demand";
+    match owner with
+    | 0 -> side 0 (Equivalent.fresh 0); side 1 (Equivalent.fresh 0); Equivalent.fresh 0
+    | 1 -> side 2 (Equivalent.fresh 0); Equivalent.fresh 1
+    | _ -> Equivalent.fresh 2)
+  in
+  let result = S.solve system [0] in
+  assert (S.mem result 0 && (S.value result 0).level = 0);
+  assert (S.mem result 1 && (S.value result 1).level = 1);
+  assert (S.mem result 2 && (S.value result 2).level = 2);
+  assert (List.mem 1 !evaluations && List.mem 2 !evaluations)
+let () = check_bottom_side_demand (module ES)

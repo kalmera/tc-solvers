@@ -547,7 +547,9 @@ Module Make
             let changed :=
               negb (D.leq
                 (aggregate st1 target) (aggregate st0 target)) in
-            if changed then
+            (* Every side event demands its target, including bottom writes.
+               Keep numerical growth separate from first-demand scheduling. *)
+            if orb changed (negb (is_materialized st0 target)) then
               if andb
                   (Nat.ltb (handle_rank owner) (handle_rank target_handle))
                   (negb (is_materialized st0 target))

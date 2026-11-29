@@ -855,8 +855,10 @@ module Make
               not (lattice_equal next_aggregate old_aggregate)
           end
         in
-        if aggregate_changed then begin
+        if aggregate_changed then
           target_info.side_aggregate <- next_aggregate;
+        (* A side event also demands a previously absent target. *)
+        if aggregate_changed || not (VH.mem state.sigma target) then begin
           if source_rank < target_rank
              && not (VH.mem state.sigma target)
           then

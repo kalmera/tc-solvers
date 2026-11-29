@@ -40,7 +40,7 @@ Module Store.
 End Store.
 Module Spec := SolverSpecifications.Make V D M Transfer Store.
 Module PartialSpec.
-  Include SolverSpecifications.Partial V D M Syntax Store.
+  Include SolverSpecifications.Partial V D M Syntax Sem Store.
 End PartialSpec.
 Include Spec.
 

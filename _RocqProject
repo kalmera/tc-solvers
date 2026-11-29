@@ -25,6 +25,7 @@ rocq/solvers/slr/simple/Simple.v
 rocq/solvers/slr/simple/Theorems.v
 rocq/solvers/slr/simple/proofs/Correctness.v
 rocq/solvers/slr/simple/proofs/LeastSolutionProof.v
+rocq/solvers/slr/simple/tests/SideDemand.v
 
 rocq/solvers/slr/restarting/NarrowingStabilityCounterexample.v
 rocq/solvers/slr/restarting/Proofs.v
