@@ -4,11 +4,23 @@ From TcSolvers Require Import common.Assumptions.
 Import ListNotations.
 Set Implicit Arguments.
 
-(** Shared valuation and observation-order vocabulary.  RHS observation
-    relations remain variant-local because each solver functor exports its own
-    generative transfer-tree type. *)
+(** Shared valuation and observation-order vocabulary. *)
 Module Make (V : VAR) (D : DOMAIN).
   Definition valuation := V.t -> D.t.
+  Definition partial_valuation := V.t -> option D.t.
+
+  Definition defined (values : partial_valuation) (variable : V.t) : Prop :=
+    exists value, values variable = Some value.
+
+  (** Internal total lookup, never a test for semantic definedness. *)
+  Definition default_value (values : partial_valuation) (variable : V.t) : D.t :=
+    match values variable with Some value => value | None => D.bottom end.
+
+  (** Ordering includes domain inclusion; [upper] need not have finite domain. *)
+  Definition solution_le (lower upper : partial_valuation) : Prop :=
+    forall variable value, lower variable = Some value ->
+      exists upper_value, upper variable = Some upper_value /\
+        D.leq value upper_value = true.
 
   Definition valuation_le_on
     (variables : list V.t) (lower upper : valuation) : Prop :=
@@ -27,6 +39,22 @@ Module Make (V : VAR) (D : DOMAIN).
     forall target value,
       List.In (target, value) (observed_reads result) ->
       value = values target.
+
+  (** Exact equality is essential: the read value selects a continuation. *)
+  Definition reads_valid (values : partial_valuation) (result : observation) : Prop :=
+    forall target value,
+      List.In (target, value) (observed_reads result) ->
+      values target = Some value.
+
+  Definition observation_bounds (values : partial_valuation)
+    (owner_value : D.t) (result : observation) : Prop :=
+    D.leq (observed_direct result) owner_value = true /\
+    (forall target contribution,
+      List.In (target, contribution) (observed_sides result) ->
+      exists target_value, values target = Some target_value /\
+        D.leq contribution target_value = true) /\
+    (forall target, List.In target (observed_spawns result) ->
+      defined values target).
 
   Definition list_included {A : Type}
     (lower upper : list A) : Prop :=

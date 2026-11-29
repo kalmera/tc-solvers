@@ -19,16 +19,10 @@ Module Make
   (S : SET V) (M : MAP V) (Rk : DISCOVERY_ORDER V).
 
   Module R := Simple.Make V D U S M Rk.
-  Module ConstraintSyntax.
-    Definition rhs := R.ConstraintSystem.rhs.
-    Definition Ret := R.ConstraintSystem.Ret.
-    Definition Get := R.ConstraintSystem.Get.
-    Definition Side := R.ConstraintSystem.Side.
-    Definition Spawn := R.ConstraintSystem.Spawn.
-    Definition system := V.t -> rhs.
-  End ConstraintSyntax.
-  Module ConstraintSemantics :=
-    ConstraintSemantics.Make V D ConstraintSyntax.
+  Module ConstraintSyntax := R.ConstraintSystem.
+  Module ConstraintSemantics.
+    Include TcSolvers.common.ConstraintSemantics.Make V D ConstraintSyntax.
+  End ConstraintSemantics.
   Include ConstraintSemantics.
 
   Lemma rhs_observes_spawns_supported : forall supported body result,
@@ -10652,40 +10646,9 @@ Module Make
       replay_direct = direct /\
       replay_reads = reads /\ replay_effects = effects.
   Proof.
-    intros st body direct reads effects replay_direct replay_reads
-      replay_effects Hcanonical Hreplay.
-    revert direct reads effects Hcanonical.
-    induction Hreplay; intros direct0 reads0 effects0 Hcanonical;
-      inversion Hcanonical; subst.
-    - repeat split.
-    - match goal with
-      | Hleft : M.lookup (R.sigma st) ?target = Some ?left,
-        Hright : M.lookup (R.sigma st) ?target = Some ?right |- _ =>
-          first
-            [ constr_eq Hleft Hright; fail 1
-            | assert (left = right) by congruence; subst right ]
-      end.
-      match goal with
-      | |- _ = ?tail_direct /\
-          _ = (_ :: ?tail_reads) /\ _ = ?tail_effects =>
-          specialize (IHHreplay tail_direct tail_reads tail_effects
-            ltac:(assumption))
-      end.
-      destruct IHHreplay as [-> [-> ->]]. repeat split.
-    - match goal with
-      | |- _ = ?tail_direct /\
-          _ = ?tail_reads /\ _ = (_ :: ?tail_effects) =>
-          specialize (IHHreplay tail_direct tail_reads tail_effects
-            ltac:(assumption))
-      end.
-      destruct IHHreplay as [-> [-> ->]]. repeat split.
-    - match goal with
-      | |- _ = ?tail_direct /\
-          _ = ?tail_reads /\ _ = ?tail_effects =>
-          specialize (IHHreplay tail_direct tail_reads tail_effects
-            ltac:(assumption))
-      end.
-      destruct IHHreplay as [-> [-> ->]]. repeat split.
+    intros st body direct reads effects replay_direct replay_reads replay_effects
+      Hcanonical Hreplay.
+    eapply Sem.replay_unique; [exact Hreplay |exact Hcanonical].
   Qed.
 
   Lemma summary_valid_replay :
@@ -12720,6 +12683,9 @@ Module Make
     Definition rhs_effects_monotone := Sem.rhs_effects_monotone.
   End TransferView.
   Module Spec := SolverSpecifications.Make V D M TransferView Store.
+  Module PartialSpec.
+    Include SolverSpecifications.Partial V D M Sem.ConstraintSyntax Store.
+  End PartialSpec.
 
   Theorem solve_fuel_spawn_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> Spec.correct_final_state tf roots final.

@@ -41,6 +41,7 @@ Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   End Sem.
   Module R := Internal.R.
   Module N := Internal.N.
+  Module PartialSpec := Internal.B.PartialSpec.
   Module Spec := Internal.Spec.
   Include Spec.
   Definition terminates_to := Internal.terminates_to.
@@ -50,6 +51,9 @@ Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Theorem sufficient_fuel : forall tf roots, Sem.finite_system tf roots ->
     exists fuel final, N.solve_fuel fuel tf roots = Some final.
   Proof. exact Internal.sufficient_fuel. Qed.
+  Definition fuel_stable := @N.solve_fuel_stable.
+  Definition values_fuel_stable := @N.solve_values_fuel_stable.
+
   Theorem successful_run_correct : forall fuel tf roots final,
     N.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
   Proof. exact Internal.successful_run_correct. Qed.

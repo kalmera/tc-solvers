@@ -1313,6 +1313,14 @@ module Make =
 
   let solve_fuel fuel tf roots =
     R.terminal_state (run_fuel fuel tf (R.initial_config roots))
+
+  (** val solve_values_fuel :
+      int -> R.ConstraintSystem.system -> V.t list -> R.store option **)
+
+  let solve_values_fuel fuel tf roots =
+    match solve_fuel fuel tf roots with
+    | Some final -> Some final.R.sigma
+    | None -> None
  end
 
 module Solver = Make

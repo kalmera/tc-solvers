@@ -21,7 +21,9 @@ Module Type TRANSFER (V : VAR) (D : DOMAIN).
   Parameter rhs_dependencies_monotone rhs_effects_monotone : rhs -> Prop.
 End TRANSFER.
 
-(** Shared statement vocabulary; no solver proof or update laws are needed. *)
+(** Legacy state contract, retained while its solver proofs are migrated to
+    [Partial] below. In particular, side bounds here use a bottom-defaulting
+    lookup and do not require side targets to be materialized. *)
 Module Make (V : VAR) (D : DOMAIN) (M : MAP V)
   (Transfer : TRANSFER V D)
   (R : STORE V D M).
@@ -72,3 +74,28 @@ Module Make (V : VAR) (D : DOMAIN) (M : MAP V)
         let narrowed := narrow value (input final owner direct) in
         D.leq narrowed value = true /\ D.leq value narrowed = true).
 End Make.
+
+(** The paper's state contract uses the actual stored domain. No operation
+    laws or finiteness assumptions are part of the definition. *)
+Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
+  (CS : ConstraintSystems.S V D) (R : STORE V D M).
+  Module Sem.
+    Include ConstraintSemantics.Make V D CS.
+  End Sem.
+
+  Definition state_valuation (final : R.state) : Sem.partial_valuation :=
+    fun target => M.lookup (R.sigma final) target.
+
+  Definition solved (final : R.state) (target : V.t) : Prop :=
+    Sem.defined (state_valuation final) target.
+
+  Definition post_solution := Sem.post_solution.
+  Definition solution_le := Sem.solution_le.
+  Definition least_solution := Sem.least_solution.
+
+  Definition correct_final_state (tf : CS.system) (roots : list V.t)
+    (final : R.state) : Prop := post_solution tf roots (state_valuation final).
+
+  Definition least_final_state (tf : CS.system) (roots : list V.t)
+    (final : R.state) : Prop := least_solution tf roots (state_valuation final).
+End Partial.

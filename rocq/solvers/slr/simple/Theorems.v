@@ -25,6 +25,7 @@ Module Make
   Module Sem := Internal.Sem.
   Module R := Internal.R.
 
+  Module PartialSpec := Internal.PartialSpec.
   Module Spec := Internal.Spec.
   Include Spec.
 
@@ -33,6 +34,9 @@ Module Make
   Theorem semantic_termination : forall tf roots,
     Sem.finite_system tf roots -> exists final, terminates_to tf roots final.
   Proof. exact Internal.solver_terminates. Qed.
+
+  Definition fuel_stable := @R.solve_fuel_stable.
+  Definition values_fuel_stable := @R.solve_values_fuel_stable.
 
   Theorem sufficient_fuel : forall tf roots,
     Sem.finite_system tf roots ->

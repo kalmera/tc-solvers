@@ -430,6 +430,9 @@ module Make :
 
   val solve_fuel :
     int -> R.ConstraintSystem.system -> V.t list -> R.state option
+
+  val solve_values_fuel :
+    int -> R.ConstraintSystem.system -> V.t list -> R.store option
  end
 
 module Solver :
@@ -819,4 +822,7 @@ module Solver :
 
   val solve_fuel :
     int -> R.ConstraintSystem.system -> V.t list -> R.state option
+
+  val solve_values_fuel :
+    int -> R.ConstraintSystem.system -> V.t list -> R.store option
  end

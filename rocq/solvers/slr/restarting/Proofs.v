@@ -18,15 +18,10 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 
 Module R := Restarting.Make V D U S M Ranks Features.
-Module Syntax.
-  Definition rhs := R.ConstraintSystem.rhs.
-  Definition Ret := R.ConstraintSystem.Ret.
-  Definition Get := R.ConstraintSystem.Get.
-  Definition Side := R.ConstraintSystem.Side.
-  Definition Spawn := R.ConstraintSystem.Spawn.
-  Definition system := V.t -> rhs.
-End Syntax.
-Module Sem := ConstraintSemantics.Make V D Syntax.
+Module Syntax := R.ConstraintSystem.
+Module Sem.
+  Include ConstraintSemantics.Make V D Syntax.
+End Sem.
 Module Transfer.
   Definition rhs := Syntax.rhs.
   Definition observation := Sem.observation.
@@ -44,6 +39,9 @@ Module Store.
   Definition sigma_value := R.sigma_value.
 End Store.
 Module Spec := SolverSpecifications.Make V D M Transfer Store.
+Module PartialSpec.
+  Include SolverSpecifications.Partial V D M Syntax Store.
+End PartialSpec.
 Include Spec.
 
 Definition step tf before after := R.next_config tf before = Some after.
@@ -1112,17 +1110,7 @@ Inductive bounded_rhs (upper : V.t -> D.t) (owner : V.t) : Syntax.rhs -> Prop :=
     bounded_rhs upper owner (Syntax.Spawn target next).
 
 Lemma observation_total values body : exists result, Sem.observes_at values body result.
-Proof.
-  induction body as [direct |target next IH |target raw next IH |target next IH].
-  - eexists; split; [constructor |intros x value Hin; contradiction].
-  - destruct (IH (values target)) as [result [Hobs Hreads]].
-    eexists; split; [econstructor; exact Hobs |].
-    intros x value [Heq |Hin]; [inversion Heq; reflexivity |exact (Hreads x value Hin)].
-  - destruct IH as [result [Hobs Hreads]].
-    eexists; split; [econstructor; exact Hobs |exact Hreads].
-  - destruct IH as [result [Hobs Hreads]].
-    eexists; split; [econstructor; exact Hobs |exact Hreads].
-Qed.
+Proof. apply Sem.observes_at_exists. Qed.
 
 Definition bounded_observations upper owner body :=
   forall result, Sem.rhs_observes body result ->
@@ -1497,40 +1485,18 @@ End UpperBounds.
     the structural semantics (which records spawns) and partial-store replay. *)
 Lemma observation_unique values body left right : Sem.observes_at values body left ->
   Sem.observes_at values body right -> left = right.
-Proof.
-  intros [Hleft Hl] [Hright Hr]; revert right Hright Hr;
-    induction Hleft; intros other Hother Hreads; inversion Hother; subst.
-  - reflexivity.
-  - assert (Heq : value = value0).
-    { rewrite (Hl target value (or_introl eq_refl)), (Hreads target value0 (or_introl eq_refl)); reflexivity. }
-    subst value0; assert (Heq : result = result0).
-    { apply IHHleft; auto; intros x v Hin; [apply Hl |apply Hreads]; right; exact Hin. }
-    now rewrite Heq.
-  - assert (Heq : result = result0) by (apply IHHleft; auto); now rewrite Heq.
-  - assert (Heq : result = result0) by (apply IHHleft; auto); now rewrite Heq.
-Qed.
+Proof. apply Sem.observes_at_unique. Qed.
 Lemma observation_replay st body result : Sem.rhs_observes body result ->
   (forall target value, In (target,value) (Sem.observed_reads result) -> M.lookup (R.sigma st) target = Some value) ->
   replay st body (Sem.observed_direct result) (Sem.observed_reads result) (Sem.observed_sides result).
-Proof.
-  intros Hobs; induction Hobs; intro Hreads; cbn.
-  - constructor.
-  - econstructor; [apply Hreads; left; reflexivity |apply IHHobs; intros; apply Hreads; right; assumption].
-  - constructor; apply IHHobs; exact Hreads.
-  - constructor; apply IHHobs; exact Hreads.
-Qed.
+Proof. intros Hobs Hreads. apply Sem.valid_observation_replay; now split. Qed.
 Lemma replay_observation st body direct reads effects : replay st body direct reads effects ->
   exists result, Sem.observes_at (R.sigma_value st) body result /\
     Sem.observed_direct result = direct /\ Sem.observed_reads result = reads /\ Sem.observed_sides result = effects.
 Proof.
-  intro H; induction H as [direct |target value next direct reads effects Hlookup Htail [result [[Hobs Hreads] [Hd [Hr He]]]]
-    |target value next direct reads effects Htail [result [[Hobs Hreads] [Hd [Hr He]]]]
-    |target next direct reads effects Htail [result [[Hobs Hreads] [Hd [Hr He]]]]].
-  - eexists; split; [split; [constructor |intros x value Hin; contradiction] |repeat split; reflexivity].
-  - eexists; split; [split; [econstructor; exact Hobs |] |cbn; repeat split; congruence].
-    intros x v [Heq |Hin]; [inversion Heq; subst x v; unfold R.sigma_value; change (M.lookup (R.sigma st) target = Some value) in Hlookup; now rewrite Hlookup |apply Hreads; exact Hin].
-  - eexists; split; [split; [econstructor; exact Hobs |exact Hreads] |cbn; repeat split; congruence].
-  - eexists; split; [split; [econstructor; exact Hobs |exact Hreads] |cbn; repeat split; congruence].
+  intro Hrun.
+  destruct (Sem.replay_valid_observation Hrun) as [result [Hvalid Hfields]].
+  exists result. split; [apply Sem.valid_observation_default; exact Hvalid |exact Hfields].
 Qed.
 Lemma read_value st target value : M.lookup (R.sigma st) target = Some value -> R.sigma_value st target = value.
 Proof. unfold R.sigma_value; intro H; now rewrite H. Qed.

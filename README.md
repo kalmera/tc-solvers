@@ -7,6 +7,9 @@ The initial version contains Simple, Restarting (four side-effect configurations
 and Narrowing Fixed Point (with the same optional recomputation). Each proves total correctness and finite-height join
 leastness under its stated assumptions; Narrowing Fixed Point also proves a
 narrowing-fixpoint result. See the [theorem map](docs/proofs.md).
+The [partial-solution migration guide](docs/partial-solutions.md) distinguishes
+the new shared paper contract from the existing public solver guarantees and
+records the checked obstruction to replacing those guarantees unchanged.
 
 ## Use the generic library
 

@@ -8,15 +8,18 @@ rocq/common/ConstraintSystems.v
 rocq/common/FiniteHeight.v
 rocq/common/Interfaces.v
 rocq/common/Observations.v
+rocq/common/PartialBounds.v
 rocq/common/SolverSpecifications.v
 rocq/common/SourceStrictness.v
 rocq/common/instances/Chain.v
+rocq/common/tests/PartialSemantics.v
 
 rocq/solvers/slr/common/DiscoveryOrder.v
 rocq/solvers/slr/common/DiscoveryOrderLaws.v
 rocq/solvers/slr/common/FrozenDiscoveryOrder.v
 rocq/solvers/slr/common/Monadic.v
 rocq/solvers/slr/common/SeededControl.v
+rocq/solvers/slr/common/tests/SideMaterialization.v
 
 rocq/solvers/slr/simple/Simple.v
 rocq/solvers/slr/simple/Theorems.v

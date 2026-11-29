@@ -43,6 +43,7 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     Definition observes_at_deterministic := Internal.observation_unique.
   End Sem.
   Module R := Internal.R.
+  Module PartialSpec := Internal.PartialSpec.
   Module Spec := Internal.Spec.
   Include Spec.
   Definition terminates_to := Sem.terminates_to.
@@ -55,6 +56,9 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Theorem sufficient_fuel : forall tf roots, Sem.finite_system tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final.
   Proof. exact Internal.sufficient_fuel. Qed.
+  Definition fuel_stable := @R.solve_fuel_stable.
+  Definition values_fuel_stable := @R.solve_values_fuel_stable.
+
   Theorem successful_run_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
   Proof. exact Internal.successful_run_correct. Qed.

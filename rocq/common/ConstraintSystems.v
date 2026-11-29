@@ -2,14 +2,14 @@ From TcSolvers Require Export common.Interfaces.
 
 Set Implicit Arguments.
 
-(** Constructor-level signature used by proof-only common semantics.  Solver
-    implementations keep the concrete inductive module below. *)
+(** The shared semantics uses well-founded transfer trees, including their
+    induction principle and distinct constructors. *)
 Module Type S (V : VAR) (D : DOMAIN).
-  Parameter rhs : Type.
-  Parameter Ret : D.t -> rhs.
-  Parameter Get : V.t -> (D.t -> rhs) -> rhs.
-  Parameter Side : V.t -> D.t -> rhs -> rhs.
-  Parameter Spawn : V.t -> rhs -> rhs.
+  Inductive rhs : Type :=
+  | Ret : D.t -> rhs
+  | Get : V.t -> (D.t -> rhs) -> rhs
+  | Side : V.t -> D.t -> rhs -> rhs
+  | Spawn : V.t -> rhs -> rhs.
   Definition system := V.t -> rhs.
 End S.
 
