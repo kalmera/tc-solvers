@@ -9,8 +9,9 @@ All three solvers now demand every side target, including bottom contributions. 
 successful-run and total-correctness results use the shared partial post-solution
 contract; public termination and fuel existence use observation-based finite
 support. The precision interfaces also use the shared partial correctness contract.
-Strong cross-domain solver leastness remains unfinished for all three solvers;
-the old fixed-support, source-strictness results remain explicitly legacy.
+Simple now has checked strong cross-domain leastness. Restarting and
+Narrowing Fixed Point still await that proof. The old fixed-support,
+source-strictness results remain explicitly legacy.
 
 ## Reading the shared definitions
 
@@ -129,10 +130,29 @@ side-target liveness; dependency and value monotonicity preserve this through
 a narrowing wave. Historical publication targets remain live during cleanup.
 No new public precision premise is needed.
 
-The remaining migration work connects the candidate-domain comparison to
-reachability and establishes strong cross-domain solver leastness. The old
-source-strictness path remains explicitly legacy; it is not a hypothesis of
-the new correctness results or the candidate comparison lemma.
+Simple's `LeastSolutionMake` now exposes `successful_run_below`,
+`successful_run_least`, `successful_values_least`, and `total_least_solution`.
+The comparison candidate is an arbitrary function `V -> option D`, including
+larger and infinite domains. Successful-run comparison and leastness require
+operational monotonicity and upper-bound-preserving updates, alongside the
+standing domain, update, rank, and collection laws. They do not require finite
+support or source-strictness. Total leastness adds observation-based finite
+support to obtain a successful execution. Join updates satisfy the generic
+upper-bound update law and retain the supplied constructive height measure.
+
+`simple/proofs/PartialLeastness.v` maintains numerical bounds, membership of
+stored and queued owners and reader wakeups in the candidate domain, and safe
+residual code. Read continuations need only be safe at values bounded by the
+candidate's defined read value. Bottom-defaulting values occur only in the
+internal numerical bounds; no constraint of an excluded owner is evaluated or
+assumed satisfied. The legacy numerical primitive lemmas are reused, without
+using the old fixed-support or source-strictness comparison theorems.
+
+The old Simple public theorem is retained as `LegacyLeastSolutionMake`.
+The strong public functor is exported directly from its proof module, as in
+the Narrowing Fixed Point precision interface, to avoid a Rocq module-wrapper
+substitution anomaly. The remaining migration work adapts the domain
+comparison to Restarting and Narrowing Fixed Point.
 The four Restarting registrations still disable controlled-owner recomputation;
 Narrowing Fixed Point still enables it.
 
@@ -186,3 +206,9 @@ library, including its termination and precision dependencies. Concrete
 assumption reports for partial correctness, fixedness, combined total
 correctness/fixedness, and returned-value correctness are closed under the
 global context.
+
+Simple strong-leastness regression: `simple/tests/PartialLeastness.v` combines
+reads, a bottom side demand, and a spawn. Its solver result excludes owners
+with non-bottom direct results and side effects. A checked candidate defines
+every natural number, and the proof explicitly refutes the legacy
+source-strictness premise while establishing strong leastness.

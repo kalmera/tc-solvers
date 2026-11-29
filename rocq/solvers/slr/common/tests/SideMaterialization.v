@@ -91,7 +91,7 @@ Module Simple.
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.simple.Theorems.Instances.Least.Internal.Total.solve_fuel_partial_correct
+    exact (@TcSolvers.solvers.slr.simple.Theorems.Instances.Least.L.Total.solve_fuel_partial_correct
       100 tf [0] final successful).
   Qed.
 End Simple.

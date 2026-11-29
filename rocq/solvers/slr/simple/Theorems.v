@@ -6,7 +6,8 @@ From TcSolvers Require Import
   solvers.slr.common.DiscoveryOrderLaws
   common.FiniteHeight
   solvers.slr.simple.proofs.Correctness
-  solvers.slr.simple.proofs.LeastSolutionProof.
+  solvers.slr.simple.proofs.LeastSolutionProof
+  solvers.slr.simple.proofs.PartialLeastness.
 
 Set Implicit Arguments.
 
@@ -77,7 +78,7 @@ Module Make
   Qed.
 End Make.
 
-Module LeastSolutionMake
+Module LegacyLeastSolutionMake
   (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V) (Rk : DISCOVERY_ORDER V)
   (RankLaws : STABLE_DISCOVERY_ORDER_LAWS V Rk)
@@ -106,7 +107,11 @@ Module LeastSolutionMake
     exists fuel, final. split; [exact Hrun |].
     exact (@Internal.solve_fuel_least_solution fuel tf roots finite final Hstrict Hmono Hrun).
   Qed.
-End LeastSolutionMake.
+End LegacyLeastSolutionMake.
+
+(** Strong comparison orders both domains and values. Candidates are arbitrary
+    partial valuations; finite support is used only to obtain a successful run. *)
+Module LeastSolutionMake := PartialLeastness.Make.
 
 (** Concrete audits discharge the module laws; the theorems above remain generic. *)
 Module Instances.
