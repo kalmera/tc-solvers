@@ -106,9 +106,16 @@ Module WithCore (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Definition requeue_source before after source target :=
     if cell_changed before after source target then R.enqueue after source else after.
 
+  (** Every side target is demanded, including a bottom contribution that
+      leaves the aggregate unchanged. Materialization charges first demand;
+      queueing ensures that the target's own constraint is evaluated. *)
+  Definition demand_target (st : R.state) target :=
+    if R.is_materialized st target then st
+    else R.materialize (R.enqueue st target) target.
+
   Definition finish_write before after fr target (aggregate_changed : bool) :=
     let next := requeue_source before after (R.frame_owner fr) target in
-    if aggregate_changed then R.enqueue next target else next.
+    demand_target (if aggregate_changed then R.enqueue next target else next) target.
 
   Fixpoint publish (targets : list V.t) (st : R.state) (fr : R.frame) :=
     match targets with
@@ -131,7 +138,7 @@ Module WithCore (V : VAR) (D : DOMAIN) (U : UPDATE V D)
         if S.mem target (R.frame_current_targets fr) then
           Some {| R.cfg_state := st; R.cfg_control := R.RunDead fr direct rest k |}
         else let '(next, changed) := R.write_side_contribution st fr target D.bottom in
-          Some (R.continue_dead (requeue_source st next (R.frame_owner fr) target)
+          Some (R.continue_dead (demand_target (requeue_source st next (R.frame_owner fr) target) target)
             fr direct target rest k changed)
     | _ => next_fresh tf c
     end.

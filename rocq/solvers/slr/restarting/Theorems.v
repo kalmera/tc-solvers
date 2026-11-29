@@ -69,6 +69,15 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Theorem successful_run_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
   Proof. exact Internal.successful_run_partial_correct. Qed.
+  Theorem successful_values_correct : forall fuel tf roots values,
+    R.solve_values_fuel fuel tf roots = Some values ->
+    Sem.post_solution tf roots (fun x => M.lookup values x).
+  Proof.
+    intros fuel tf roots values Hrun; unfold R.solve_values_fuel in Hrun.
+    destruct (R.solve_fuel fuel tf roots) as [final |] eqn:Hfinal; [|discriminate].
+    inversion Hrun; subst values; exact (@successful_run_correct fuel tf roots final Hfinal).
+  Qed.
+
   Corollary total_correct : forall tf roots, Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final /\ correct_final_state tf roots final.
   Proof.
@@ -167,7 +176,8 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
         Definition observes_at_deterministic := Internal.observation_unique.
       End Sem.
       Module R := Internal.R.
-      Module Spec := Internal.Spec.
+      Module LegacySpec := Internal.Spec.
+      Module Spec := Internal.PartialSpec.
       Include Spec.
       Definition discovery : Internal.first_discovery_laws.
       Proof.
@@ -221,8 +231,19 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
       Definition ordinary_avoids_fallback_unbounded := @Internal.ordinary_avoids_fallback discovery phases.
       Definition successful_run_fixed_unbounded := @Internal.successful_run_fixed discovery phases WN.narrow
         WNL.narrow_lower WNL.narrow_upper update_narrow.
-      Definition total_fixed := @Internal.total_fixed discovery phases WN.narrow
-        WNL.narrow_lower WNL.narrow_upper update_narrow.
+      Theorem total_fixed tf roots : Features.recompute_controlled = true ->
+        Sem.finite_support tf roots -> monotonic_system tf -> no_side_effects tf ->
+        exists fuel final, R.solve_fuel fuel tf roots = Some final /\
+          correct_final_state tf roots final /\ narrowing_fixed tf final.
+      Proof.
+        intros Hon Hsupport Hmono Hpure.
+        destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+        destruct (@Internal.sufficient_fuel tf roots finite) as [fuel [final Hrun]].
+        exists fuel, final; split; [exact Hrun |split].
+        - exact (@Internal.successful_run_partial_correct fuel tf roots final Hrun).
+        - exact (@Internal.successful_run_fixed discovery phases WN.narrow
+            WNL.narrow_lower WNL.narrow_upper update_narrow fuel tf roots final Hon Hmono Hpure Hrun).
+      Qed.
     End WithCollections.
   End WithLaws.
 End OrdinaryFixedPointMake.

@@ -42,24 +42,45 @@ Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Module R := Internal.R.
   Module N := Internal.N.
   Module PartialSpec := Internal.B.PartialSpec.
-  Module Spec := Internal.Spec.
+  Module LegacySpec := Internal.Spec.
+  Module Spec := Internal.B.PartialSpec.
   Include Spec.
   Definition terminates_to := Internal.terminates_to.
   Theorem semantic_termination : forall tf roots,
-    Sem.finite_system tf roots -> exists final, terminates_to tf roots final.
-  Proof. exact Internal.semantic_termination. Qed.
-  Theorem sufficient_fuel : forall tf roots, Sem.finite_system tf roots ->
+    Sem.finite_support tf roots -> exists final, terminates_to tf roots final.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@Internal.semantic_termination tf roots finite).
+  Qed.
+  Theorem sufficient_fuel : forall tf roots, Sem.finite_support tf roots ->
     exists fuel final, N.solve_fuel fuel tf roots = Some final.
-  Proof. exact Internal.sufficient_fuel. Qed.
+  Proof.
+    intros tf roots Hsupport.
+    destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@Internal.sufficient_fuel tf roots finite).
+  Qed.
   Definition fuel_stable := @N.solve_fuel_stable.
   Definition values_fuel_stable := @N.solve_values_fuel_stable.
 
   Theorem successful_run_correct : forall fuel tf roots final,
     N.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
-  Proof. exact Internal.successful_run_correct. Qed.
-  Corollary total_correct : forall tf roots, Sem.finite_system tf roots ->
+  Proof. exact Internal.successful_run_partial_correct. Qed.
+  Theorem successful_values_correct : forall fuel tf roots values,
+    N.solve_values_fuel fuel tf roots = Some values ->
+    Sem.post_solution tf roots (fun x => M.lookup values x).
+  Proof.
+    intros fuel tf roots values Hrun; unfold N.solve_values_fuel in Hrun.
+    destruct (N.solve_fuel fuel tf roots) as [final |] eqn:Hfinal; [|discriminate].
+    inversion Hrun; subst values; exact (@successful_run_correct fuel tf roots final Hfinal).
+  Qed.
+
+  Corollary total_correct : forall tf roots, Sem.finite_support tf roots ->
     exists fuel final, N.solve_fuel fuel tf roots = Some final /\ correct_final_state tf roots final.
-  Proof. exact Internal.total_correct. Qed.
+  Proof.
+    intros tf roots Hsupport; destruct (sufficient_fuel Hsupport) as [fuel [final Hrun]].
+    exists fuel, final; split; [exact Hrun |exact (@successful_run_correct fuel tf roots final Hrun)].
+  Qed.
 End Correctness.
 
 (** Expose precision results directly to share their machine instance. *)

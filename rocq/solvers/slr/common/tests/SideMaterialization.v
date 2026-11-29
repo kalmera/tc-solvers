@@ -5,8 +5,7 @@ From TcSolvers Require Import common.PartialBounds common.instances.Chain
 Import ListNotations.
 Set Implicit Arguments.
 
-(** Checked obstruction to migrating successful-run correctness without an
-    execution change. These use join updates with constructive finite height,
+(** Checked side-target demands after the solver-side execution repairs. These use join updates with constructive finite height,
     finite support, first-discovery ranks, and operational monotonicity.
     Even a bottom side contribution requires its target to be solved. *)
 
@@ -204,7 +203,7 @@ Module Narrowing.
   Proof. vm_compute. reflexivity. Qed.
   Example root_defined_bottom : values 0 = Some E.D.Bot.
   Proof. vm_compute. reflexivity. Qed.
-  Example side_target_missing : values 1 = None.
+  Example side_target_evaluated : values 1 = Some E.D.One.
   Proof. vm_compute. reflexivity. Qed.
 
   Lemma finite : Sem.finite_system tf [0].
@@ -264,23 +263,10 @@ Module Narrowing.
       split; [split; [constructor |intros x v Hin; contradiction] |].
       split; [reflexivity |split; intros; contradiction].
   Qed.
-  Example successful_result_is_not_partial_post_solution : ~ Sem.post_solution tf [0] values.
+  Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    intro Hpost.
-    destruct (@Sem.post_solution_observation tf [0] values 0 E.D.Bot
-      Hpost root_defined_bottom result valid) as [_ [Hsides _]].
-    destruct (Hsides 1 E.D.Bot (or_introl eq_refl)) as [value [Hlookup _]].
-    rewrite side_target_missing in Hlookup. discriminate.
-  Qed.
-  Example no_fuel_returns_a_partial_post_solution :
-    ~ exists fuel st, Run.solve_fuel fuel tf [0] = Some st /\
-      Sem.post_solution tf [0] (fun target => E.M.lookup (R.sigma st) target).
-  Proof.
-    intros [fuel [st [Hrun Hpost]]].
-    pose proof (@Run.solve_fuel_stable fuel 100 tf [0] st Hrun) as Hleft.
-    pose proof (@Run.solve_fuel_stable 100 fuel tf [0] final successful) as Hright.
-    rewrite Nat.add_comm in Hleft. rewrite Hright in Hleft.
-    inversion Hleft; subst st. exact (successful_result_is_not_partial_post_solution Hpost).
+    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.Internal.successful_run_partial_correct
+      100 tf [0] final successful).
   Qed.
 End Narrowing.
 
@@ -329,4 +315,4 @@ End PaperRestarting.
 
 Print Assumptions Simple.successful_result_is_partial_post_solution.
 Print Assumptions Restarting.successful_result_is_partial_post_solution.
-Print Assumptions Narrowing.no_fuel_returns_a_partial_post_solution.
+Print Assumptions Narrowing.successful_result_is_partial_post_solution.

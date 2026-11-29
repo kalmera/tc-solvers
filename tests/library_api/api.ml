@@ -118,4 +118,5 @@ let check_bottom_side_demand (module S : EQUIVALENT_SOLVER) =
   assert (List.mem 1 !evaluations && List.mem 2 !evaluations)
 let () =
   check_bottom_side_demand (module ES);
-  check_bottom_side_demand (module ER)
+  check_bottom_side_demand (module ER);
+  check_bottom_side_demand (module EN)

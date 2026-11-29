@@ -418,6 +418,8 @@ module Make :
 
   val requeue_source : R.state -> R.state -> V.t -> V.t -> R.state
 
+  val demand_target : R.state -> V.t -> R.state
+
   val finish_write : R.state -> R.state -> R.frame -> V.t -> bool -> R.state
 
   val publish : V.t list -> R.state -> R.frame -> R.state
@@ -809,6 +811,8 @@ module Solver :
   val cell_changed : R.state -> R.state -> V.t -> V.t -> bool
 
   val requeue_source : R.state -> R.state -> V.t -> V.t -> R.state
+
+  val demand_target : R.state -> V.t -> R.state
 
   val finish_write : R.state -> R.state -> R.frame -> V.t -> bool -> R.state
 

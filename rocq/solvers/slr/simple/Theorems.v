@@ -56,6 +56,15 @@ Module Make
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
   Proof. exact Internal.solve_fuel_partial_correct. Qed.
 
+  Theorem successful_values_correct : forall fuel tf roots values,
+    R.solve_values_fuel fuel tf roots = Some values ->
+    Sem.post_solution tf roots (fun x => M.lookup values x).
+  Proof.
+    intros fuel tf roots values Hrun; unfold R.solve_values_fuel in Hrun.
+    destruct (R.solve_fuel fuel tf roots) as [final |] eqn:Hfinal; [|discriminate].
+    inversion Hrun; subst values; exact (@successful_run_correct fuel tf roots final Hfinal).
+  Qed.
+
   Corollary total_correct : forall tf roots,
     Sem.finite_support tf roots ->
     exists fuel final, R.solve_fuel fuel tf roots = Some final /\

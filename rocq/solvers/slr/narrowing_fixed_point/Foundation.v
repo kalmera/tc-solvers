@@ -1441,6 +1441,33 @@ Proof.
     repeat rewrite app_nil_r in Hp; exact Hp.
 Qed.
 
+(** Actual side-cell membership is retained separately from bottom-defaulting
+    contribution bounds. Cells persist even when their stored value is bottom. *)
+Definition side_recorded st source target := exists value,
+  M.lookup (R.lookup_map (R.contributions st) target) source = Some value.
+Definition records_preserved before after := forall source target,
+  side_recorded before source target -> side_recorded after source target.
+Lemma records_layout before after : R.contributions after = R.contributions before ->
+  records_preserved before after.
+Proof. intros H source target; unfold side_recorded; now rewrite H. Qed.
+Arguments records_layout {before after} _.
+Lemma records_write st fr target input next changed :
+  R.write_side_contribution st fr target input = (next,changed) ->
+  records_preserved st next /\ side_recorded next (R.frame_owner fr) target.
+Proof.
+  unfold R.write_side_contribution; intro H; inversion H; subst next changed.
+  unfold records_preserved, side_recorded, R.register_reset, R.promote_side_target;
+    destruct (R.rank_lt st target (R.frame_owner fr)); cbn; split.
+  all: try solve [eexists; apply row_lookup].
+  all: intros source observed [value Hlookup];
+    destruct (V.eq_dec observed target) as [-> |Htarget].
+  all: try solve [exists value; rewrite row_other by exact Htarget; exact Hlookup].
+  all: destruct (V.eq_dec source (R.frame_owner fr)) as [-> |Hsource].
+  all: try solve [eexists; apply row_lookup].
+  all: exists value; unfold R.update_map, R.lookup_map;
+    rewrite ML.lookup_update_same, ML.lookup_update_other by exact Hsource; exact Hlookup.
+Qed.
+
 Definition watched_reads st owner reads := forall target value, In (target,value) reads ->
   M.lookup (R.sigma st) target = Some value /\ S.mem owner (R.lookup_set (R.readers st) target) = true.
 Record completed_observation tf st owner := {
@@ -1450,13 +1477,14 @@ Record completed_observation tf st owner := {
   completed_direct : D.leq (Sem.observed_direct completed_result) (R.sigma_value st owner) = true;
   completed_sides : forall target raw, In (target,raw) (Sem.observed_sides completed_result) ->
     D.leq raw (R.stored_contribution st owner target) = true;
+  completed_recorded : forall target raw, In (target,raw) (Sem.observed_sides completed_result) -> side_recorded st owner target;
   completed_spawns : forall target, In target (Sem.observed_spawns completed_result) -> solved st target
 }.
 Lemma completed_is_post_solution tf st owner (done : completed_observation tf st owner) :
   (forall target raw, In (target,raw) (Sem.observed_sides (completed_result done)) ->
     D.leq (R.aggregate st target) (R.sigma_value st target) = true) -> owner_post_solution tf st owner.
 Proof.
-  intro Haggregate; destruct done as [result Htrace Hreads Hdirect Hsides Hspawns].
+  intro Haggregate; destruct done as [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   assert (Hlookup : forall target value, In (target,value) (Sem.observed_reads result) -> M.lookup (R.sigma st) target = Some value)
     by (intros; exact (proj1 (Hreads _ _ H))).
   assert (Hat : Sem.observes_at (R.sigma_value st) (tf owner) result).
@@ -2100,6 +2128,7 @@ Record cursor tf (live : V.t -> Prop) st fr body := {
   cursor_raw : forall target raw, In (target,raw) cursor_sides ->
     exists input, M.lookup (R.frame_local_side fr) target = Some input /\ D.leq raw input = true;
   cursor_ledger : side_ledger st fr;
+  cursor_recorded : forall target raw, In (target,raw) cursor_sides -> side_recorded st (R.frame_owner fr) target;
   cursor_live : forall target, In target cursor_spawns -> live target
 }.
 
@@ -2110,14 +2139,16 @@ Lemma cursor_transfer tf P Q st next fr next_fr body :
   (forall reads, quiet_reads st (R.frame_owner fr) reads -> quiet_reads next (R.frame_owner fr) reads) ->
   (forall target, R.stored_contribution next (R.frame_owner fr) target =
     R.stored_contribution st (R.frame_owner fr) target) ->
+  records_preserved st next ->
   (forall target, P target -> Q target) -> cursor tf P st fr body -> cursor tf Q next next_fr body.
 Proof.
-  intros Ho Hl Hc Hw Hs HP [reads sides spawns Hprefix Hreads Hraw Hledger Hlive].
+  intros Ho Hl Hc Hw Hs Hcells HP [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hlive].
   refine {| cursor_reads := reads; cursor_sides := sides; cursor_spawns := spawns |}.
   - rewrite Ho; exact Hprefix.
   - rewrite Ho; apply Hw; exact Hreads.
   - rewrite Hl; exact Hraw.
   - intros target input Hlookup; rewrite Hl in Hlookup; rewrite Hc, Ho, Hs; apply Hledger; exact Hlookup.
+  - intros target raw Hin; rewrite Ho; apply Hcells; apply Hrecorded with raw; exact Hin.
   - intros target Hin; apply HP; apply Hlive; exact Hin.
 Qed.
 
@@ -2179,15 +2210,16 @@ Record guarded_observation tf (live : V.t -> Prop) st owner := {
   guarded_direct : D.leq (Sem.observed_direct guarded_result) (R.sigma_value st owner) = true;
   guarded_sides : forall target raw, In (target,raw) (Sem.observed_sides guarded_result) ->
     D.leq raw (R.stored_contribution st owner target) = true;
+  guarded_recorded : forall target raw, In (target,raw) (Sem.observed_sides guarded_result) -> side_recorded st owner target;
   guarded_spawns : forall target, In target (Sem.observed_spawns guarded_result) -> live target
 }.
 Lemma guarded_complete tf live st owner :
   (forall target, live target -> solved st target) -> ~ In owner (R.queue st) ->
   guarded_observation tf live st owner -> completed_observation tf st owner.
 Proof.
-  intros Hlive Hquiet [result Htrace Hreads Hdirect Hsides Hspawns].
+  intros Hlive Hquiet [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| completed_result := result; completed_trace := Htrace;
-    completed_reads := Hreads Hquiet; completed_direct := Hdirect; completed_sides := Hsides |}.
+    completed_reads := Hreads Hquiet; completed_direct := Hdirect; completed_sides := Hsides; completed_recorded := Hrecorded |}.
   intros target Hin; apply Hlive; apply Hspawns; exact Hin.
 Qed.
 
@@ -2196,7 +2228,7 @@ Lemma cursor_committed tf P Q st fr direct next next_fr :
   (forall target, P target -> Q target) -> cursor tf P st fr (Syntax.Ret direct) ->
   guarded_observation tf Q (R.requeue_changed_controlled_owner st next (R.frame_owner fr)) (R.frame_owner next_fr).
 Proof.
-  intros Hset Hlive [reads sides spawns Hprefix Hreads Hraw Hledger Hspawns].
+  intros Hset Hlive [reads sides spawns Hprefix Hreads Hraw Hledger Hrecorded Hspawns].
   pose proof (@commit_footprint st fr direct next next_fr Hset) as Hview.
   rewrite (commit_owner Hview).
   refine {| guarded_result :=
@@ -2209,6 +2241,7 @@ Proof.
   - intros target raw Hin; cbn in Hin; destruct (Hraw target raw Hin) as [input [Hlookup Hbound]].
     unfold R.stored_contribution; cbn; rewrite (commit_contributions Hview).
     eapply DL.leq_trans; [exact Hbound |exact (proj2 (Hledger target input Hlookup))].
+  - intros target raw Hin; apply (@records_layout st _); [change (R.contributions next = R.contributions st); exact (commit_contributions Hview) |apply Hrecorded with raw; exact Hin].
   - intros target Hin; apply Hlive; apply Hspawns; exact Hin.
 Qed.
 
@@ -2265,32 +2298,35 @@ Record frame_snapshot before after owners : Prop := {
     quiet_reads before owner reads -> quiet_reads after owner reads;
   snapshot_values : forall owner, In owner owners -> R.sigma_value after owner = R.sigma_value before owner;
   snapshot_sides : forall owner, In owner owners -> forall target,
-    R.stored_contribution after owner target = R.stored_contribution before owner target
+    R.stored_contribution after owner target = R.stored_contribution before owner target;
+  snapshot_records : records_preserved before after
 }.
 Arguments snapshot_reads {before after owners} _ {owner} _ reads _.
 Arguments snapshot_values {before after owners} _ {owner} _.
 Arguments snapshot_sides {before after owners} _ {owner} _ target.
 Lemma snapshot_restrict before after xs ys :
   (forall owner, In owner xs -> In owner ys) -> frame_snapshot before after ys -> frame_snapshot before after xs.
-Proof. intros Hsub [Hr Hv Hs]; constructor; intros; eauto. Qed.
+Proof. intros Hsub [Hr Hv Hs Hcells]; constructor; intros; eauto. Qed.
 Lemma snapshot_identity st owners : frame_snapshot st st owners.
-Proof. constructor; intros; auto. Qed.
+Proof. constructor; unfold records_preserved; intros; auto. Qed.
 Lemma snapshot_compose before middle after owners : frame_snapshot before middle owners ->
   frame_snapshot middle after owners -> frame_snapshot before after owners.
 Proof.
-  intros [Hr1 Hv1 Hs1] [Hr2 Hv2 Hs2]; constructor; intros owner Hin.
+  intros [Hr1 Hv1 Hs1 Hc1] [Hr2 Hv2 Hs2 Hc2]; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - intros reads H; apply Hr2; auto; apply Hr1; auto.
   - rewrite (Hv2 owner Hin), (Hv1 owner Hin); reflexivity.
   - intro target; rewrite (Hs2 owner Hin target), (Hs1 owner Hin target); reflexivity.
+  - intros source target H; apply Hc2; apply Hc1; exact H.
 Qed.
 Lemma snapshot_static before after owners : R.sigma after = R.sigma before -> R.readers after = R.readers before ->
   R.contributions after = R.contributions before ->
   (forall owner, In owner owners -> In owner (R.queue before) -> In owner (R.queue after)) -> frame_snapshot before after owners.
 Proof.
-  intros Hs Hr Hc Hq; constructor; intros owner Hin.
+  intros Hs Hr Hc Hq; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - intros reads H Hquiet; eapply watched_layout; [exact Hs |exact Hr |apply H; intro Hqueued; apply Hquiet; apply Hq; auto].
   - unfold R.sigma_value; rewrite Hs; reflexivity.
   - intro target; unfold R.stored_contribution; rewrite Hc; reflexivity.
+  - apply records_layout; exact Hc.
 Qed.
 Lemma materialize_sigma_value st target owner : R.sigma_value (R.materialize st target) owner = R.sigma_value st owner.
 Proof.
@@ -2300,10 +2336,11 @@ Proof.
 Qed.
 Lemma snapshot_materialize st target owners : frame_snapshot st (R.materialize st target) owners.
 Proof.
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply quiet_materialize.
   - apply materialize_sigma_value.
   - intro observed; unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity.
+  - apply records_layout; unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity.
 Qed.
 Lemma get_sigma_value st fr target next next_fr value owner : R.complete_get st fr target = (next,next_fr,value) ->
   R.sigma_value next owner = R.sigma_value st owner.
@@ -2312,35 +2349,39 @@ Proof.
 Qed.
 Lemma snapshot_get st fr target next next_fr value owners : R.complete_get st fr target = (next,next_fr,value) -> frame_snapshot st next owners.
 Proof.
-  intro Hget; constructor; intros owner Hin.
+  intro Hget; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply (quiet_get Hget).
   - exact (get_sigma_value owner Hget).
   - intro observed; unfold R.stored_contribution; rewrite (proj1 (proj2 (proj2 (get_layout Hget)))); reflexivity.
+  - apply records_layout; exact (proj1 (proj2 (proj2 (get_layout Hget)))).
 Qed.
 Lemma snapshot_side_write st fr target input next changed owners :
   R.write_side_contribution st fr target input = (next,changed) ->
   (forall owner, In owner owners -> owner <> R.frame_owner fr) -> frame_snapshot st next owners.
 Proof.
   intros Hwrite Hother; pose proof (write_layout Hwrite) as [_ [Hq [Hs [Hr _]]]].
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - eapply quiet_layout; [exact Hs |exact Hr |intros x Hx; rewrite Hq; exact Hx].
   - unfold R.sigma_value; rewrite Hs; reflexivity.
   - intro observed; eapply write_other_contribution; [exact Hwrite |right; apply Hother; exact Hin].
+  - exact (proj1 (records_write Hwrite)).
 Qed.
 Lemma snapshot_commit st fr direct next next_fr owners : R.set_value st fr direct = (next,next_fr) ->
   (forall owner, In owner owners -> owner <> R.frame_owner fr) -> frame_snapshot st next owners.
 Proof.
   intros Hset Hother; pose proof (@commit_footprint st fr direct next next_fr Hset) as Hview.
-  constructor; intros owner Hin.
+  constructor; [intros owner Hin |intros owner Hin |intros owner Hin |].
   - apply (@quiet_set st fr direct next next_fr Hset).
   - unfold R.sigma_value; rewrite (commit_other Hview (Hother owner Hin)); reflexivity.
   - intro observed; unfold R.stored_contribution; rewrite (commit_contributions Hview); reflexivity.
+  - apply records_layout; exact (commit_contributions Hview).
 Qed.
 Lemma snapshot_pop st head rest owners : R.queue st = head :: rest ->
   (forall owner, In owner owners -> owner <> head) -> frame_snapshot st (R.with_queue st rest) owners.
 Proof.
-  intros Hq Hother; constructor; intros owner Hin; try reflexivity.
-  intros reads H; eapply quiet_pop; [exact Hq |apply Hother; exact Hin |exact H].
+  intros Hq Hother; constructor; [intros owner Hin |intros owner Hin |intros owner Hin |]; try reflexivity.
+  - intros reads H; eapply quiet_pop; [exact Hq |apply Hother; exact Hin |exact H].
+  - apply records_layout; reflexivity.
 Qed.
 
 Lemma cursor_moved tf P Q st next fr body owners : frame_snapshot st next owners ->
@@ -2349,16 +2390,17 @@ Lemma cursor_moved tf P Q st next fr body owners : frame_snapshot st next owners
 Proof.
   intros Hview Hin Hlive H; eapply cursor_transfer with (P := P) (st := st) (fr := fr);
     [reflexivity |reflexivity |reflexivity |exact (snapshot_reads Hview Hin)
-    |exact (snapshot_sides Hview Hin) |exact Hlive |exact H].
+    |exact (snapshot_sides Hview Hin) |exact (snapshot_records Hview) |exact Hlive |exact H].
 Qed.
 Lemma guarded_moved tf P Q st next owner owners : frame_snapshot st next owners -> In owner owners ->
   (forall target, P target -> Q target) -> guarded_observation tf P st owner -> guarded_observation tf Q next owner.
 Proof.
-  intros Hview Hin Hlive [result Htrace Hreads Hdirect Hsides Hspawns].
+  intros Hview Hin Hlive [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| guarded_result := result; guarded_trace := Htrace;
     guarded_reads := snapshot_reads Hview Hin _ Hreads |}.
   - rewrite (snapshot_values Hview Hin); exact Hdirect.
   - intros target raw Hraw; rewrite (snapshot_sides Hview Hin); apply Hsides; exact Hraw.
+  - intros target raw Hevent; apply (snapshot_records Hview); apply Hrecorded with raw; exact Hevent.
   - intros target Htarget; apply Hlive; apply Hspawns; exact Htarget.
 Qed.
 Lemma stack_moved tf P Q st next k : frame_snapshot st next (suspended_owners k) ->
@@ -2573,9 +2615,9 @@ Definition settled_store tf c := forall owner, solved (R.cfg_state c) owner -> i
   inhabited (completed_observation tf (R.cfg_state c) owner).
 Lemma completed_guarded tf st owner (done : completed_observation tf st owner) : guarded_observation tf (solved st) st owner.
 Proof.
-  destruct done as [result Htrace Hreads Hdirect Hsides Hspawns].
+  destruct done as [result Htrace Hreads Hdirect Hsides Hrecorded Hspawns].
   refine {| guarded_result := result; guarded_trace := Htrace; guarded_direct := Hdirect;
-    guarded_sides := Hsides; guarded_spawns := Hspawns |}; intros _; exact Hreads.
+    guarded_sides := Hsides; guarded_recorded := Hrecorded; guarded_spawns := Hspawns |}; intros _; exact Hreads.
 Qed.
 Lemma completed_moved tf before after owner : frame_snapshot (R.cfg_state before) (R.cfg_state after) [owner] ->
   preserves_live (R.cfg_state before) (R.cfg_state after) -> ~ In owner (R.queue (R.cfg_state after)) ->

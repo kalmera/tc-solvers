@@ -787,7 +787,7 @@ let[@inline always] pop_max queue =
           VH.replace current_targets target ()
         end
 
-      and write_side_contribution ?(live=false) frame target input =
+      and write_side_contribution frame target input =
         let source = frame.owner in
         let source_rank = frame.owner_rank in
         let target_rank = rank state.queue target in
@@ -858,12 +858,8 @@ let[@inline always] pop_max queue =
         if aggregate_changed then
           target_info.side_aggregate <- next_aggregate;
         if aggregate_changed || not (VH.mem state.sigma target) then begin
-          if not live && source_rank < target_rank
-             && not (VH.mem state.sigma target)
-          then
-            solve_episode target
-          else
-            enqueue state target
+          materialize state target;
+          enqueue state target
         end
 
       and finish_evaluation frame =
@@ -878,7 +874,7 @@ let[@inline always] pop_max queue =
         List.iter (fun target ->
           let input = match frame.local_side with
             | Some values -> VH.find values target | None -> bottom in
-          write_side_contribution ~live:true frame target input)
+          write_side_contribution frame target input)
           frame.publication_targets;
         VH.replace last_order frame.owner frame.publication_targets;
         if Features.dead_side_elimination then begin

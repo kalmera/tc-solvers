@@ -135,9 +135,8 @@ Module Narrowing.
   Example spawned_descendants_satisfied :
     C.owner_post_solution tf final 1 /\ C.owner_post_solution tf final 2.
   Proof.
-    destruct spawn_closed_result as [_ Hpost].
-    split; apply Hpost; exact (proj1 spawned_descendants_solved) ||
-      exact (proj2 spawned_descendants_solved).
+    split; eapply C.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
+      |exact spawn_closed_result |exact (proj2 spawned_descendants_solved)].
   Qed.
 End Narrowing.
 

@@ -2,10 +2,14 @@
 
 The [partial-solution migration guide](partial-solutions.md) describes the new
 shared paper semantics, the checked comparison lemmas, and the executable
-side-target obstruction. Simple and Restarting now use that shared partial contract for public correctness, with
-observation-based finite support for termination and fuel existence. Narrowing Fixed Point retains its legacy contract during its execution repair. All main correctness facades expose `PartialSpec`. Strong cross-domain
-solver leastness is still unfinished; the existing leastness results below use
-the legacy fixed-support contract. They expose fuel stability for both states and returned stores.
+side-target execution repairs. All three solvers use the shared partial
+contract for public correctness, with observation-based finite support for
+termination and fuel existence. The precision interfaces use the same partial
+contract. The main facades expose `Spec`, `PartialSpec`, and the explicit
+`LegacySpec` view. They expose fuel stability for states and returned stores,
+and `successful_values_correct` directly for returned partial valuations.
+Strong cross-domain solver leastness is still unfinished; the existing
+leastness results below use the legacy fixed-support contract.
 
 The Rocq namespace is `TcSolvers`. Each SLR solver has its algorithm and public
 `Theorems.v` in `rocq/solvers/slr/<solver>/`; internal proofs and constructive

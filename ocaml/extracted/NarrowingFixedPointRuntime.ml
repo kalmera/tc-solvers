@@ -1233,12 +1233,20 @@ module Make =
     then R.enqueue after source
     else after
 
+  (** val demand_target : R.state -> V.t -> R.state **)
+
+  let demand_target st target =
+    if R.is_materialized st target
+    then st
+    else R.materialize (R.enqueue st target) target
+
   (** val finish_write :
       R.state -> R.state -> R.frame -> V.t -> bool -> R.state **)
 
   let finish_write before after fr target aggregate_changed =
     let next = requeue_source before after fr.R.frame_owner target in
-    if aggregate_changed then R.enqueue next target else next
+    demand_target (if aggregate_changed then R.enqueue next target else next)
+      target
 
   (** val publish : V.t list -> R.state -> R.frame -> R.state **)
 
@@ -1276,8 +1284,9 @@ module Make =
                in
                Some
                (R.continue_dead
-                 (requeue_source st next fr.R.frame_owner target) fr direct
-                 target rest k changed))
+                 (demand_target
+                   (requeue_source st next fr.R.frame_owner target) target)
+                 fr direct target rest k changed))
      | _ -> next_fresh tf c)
 
   (** val next_config :

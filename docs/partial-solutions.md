@@ -5,11 +5,10 @@ the decisions in the migration brief. The paper repository is read-only.
 The checked baseline is commit `e287cba` on `narrowing-fix`. Execution changes
 are developed separately on `codex/side-target-demand`.
 
-Simple and Restarting now demand every side target, including bottom contributions. Their public
+All three solvers now demand every side target, including bottom contributions. Their public
 successful-run and total-correctness results use the shared partial post-solution
 contract; public termination and fuel existence use observation-based finite
-support. Narrowing Fixed Point retains its legacy public correctness contract
-until its execution repair is checked.
+support. The precision interfaces also use the shared partial correctness contract.
 Strong cross-domain solver leastness remains unfinished for all three solvers;
 the old fixed-support, source-strictness results remain explicitly legacy.
 
@@ -47,8 +46,9 @@ The legacy `observes_at` uses a total valuation and remains for the old proofs.
 `least_final_state` apply the shared contracts to that lookup. The three main
 correctness facades expose this module as `PartialSpec`. It takes the existing
 semantic module as a parameter, sharing the same observation and replay
-relations. Simple and Restarting also expose it as `Spec`; their old state contracts are available
-under `LegacySpec`. The other two solvers still use their legacy `Spec`.
+relations. All three expose it as `Spec`; the old numerical state contracts
+are available under `LegacySpec`. `successful_values_correct` states post-solution correctness
+directly for the partial valuation returned by the executable store wrapper.
 
 ## Checked semantic results
 
@@ -88,7 +88,7 @@ The main correctness facades expose these as `fuel_stable` and
 `values_fuel_stable`. Narrowing Fixed Point also exposes `solve_values_fuel`,
 matching the existing Simple and Restarting store-returning entry points.
 
-## Side-target regression and remaining execution repairs
+## Checked side-target execution repairs
 
 Use join updates on the shared finite chain, roots `[0]`, and
 
@@ -99,20 +99,14 @@ T(x) = Ret One, for x != 0
 
 The system has finite support `[0; 1]` and is operationally monotone. All
 standing domain, update, collection, and first-discovery laws have concrete
-checked instances. At the baseline, each solver succeeded, stored `0 -> bottom`, and
-left `1` missing. The repaired Simple and Restarting solvers now store `1 -> One` as well;
-Narrowing Fixed Point still exhibits the omission. A bottom contribution does not change the aggregate, so
-it does not trigger solving the target.
+checked instances. At the baseline, each solver succeeded, stored
+`0 -> bottom`, and left `1` missing. All three repaired solvers now store
+`1 -> One` as well. Demand is tracked independently of whether the contribution changes the aggregate.
 The valuation `0 -> bottom, 1 -> One` is a checked partial post-solution of
 this same system.
 
-`rocq/solvers/slr/common/tests/SideMaterialization.v` checks Simple's and Restarting's successful
-partial post-solutions and the remaining Narrowing Fixed Point counterexample.
-The remaining `no_fuel_returns_a_partial_post_solution` result
-uses fuel stability to rule out *any* successful fuel returning a valid partial
-post-solution for this input, not just the chosen concrete fuel. These concrete
-counterexample theorems are closed under the global context.
-The same file checks successful execution with the side target solved in all four
+`rocq/solvers/slr/common/tests/SideMaterialization.v` checks successful partial
+post-solutions for all three join-update instances. It also checks the four
 paper Restarting settings with controlled-owner recomputation disabled.
 
 Merely inserting `1 -> bottom` would also be insufficient: `T(1)` returns
@@ -120,26 +114,35 @@ Merely inserting `1 -> bottom` would also be insufficient: `T(1)` returns
 even when the contribution is bottom or leaves the aggregate unchanged.
 Simple and Restarting track each side-cell target as materialized, queued,
 or pending evaluation. Restarting's observation certificates separately retain
-actual cell membership, including cells whose numerical value is bottom. At a terminal state every side-cell target is solved.
+actual cell membership, including cells whose numerical value is bottom.
+At a terminal state every side-cell target is solved.
 The shared `SolverSpecifications.Partial.of_legacy` bridge combines this
 closure with existing replay correctness to establish the paper contract,
 without a finite-support premise for successful runs.
 
-The next implementation checkpoints establish this demand behavior and its
-invariants for Narrowing Fixed Point, then connect the
-candidate-domain comparison to reachability,
-complete strong leastness, and migrate the public correctness and precision
-interfaces. The old source-strictness path remains explicitly legacy; it is
-not a hypothesis of the new semantics or candidate comparison lemma.
+Narrowing Fixed Point retains batched publication. Publication materializes
+a missing target at bottom and queues its own constraint for evaluation.
+Materialization consumes discovery credit in the termination measure.
+At terminal states every recorded side target is solved, and the stored value
+satisfies its own constraint. The narrowing history additionally retains
+side-target liveness; dependency and value monotonicity preserve this through
+a narrowing wave. Historical publication targets remain live during cleanup.
+No new public precision premise is needed.
+
+The remaining migration work connects the candidate-domain comparison to
+reachability and establishes strong cross-domain solver leastness. The old
+source-strictness path remains explicitly legacy; it is not a hypothesis of
+the new correctness results or the candidate comparison lemma.
 The four Restarting registrations still disable controlled-owner recomputation;
 Narrowing Fixed Point still enables it.
 
 ## Regression and validation entry points
 
-`rocq/solvers/slr/simple/tests/SideDemand.v` checks recursive bottom side
+Each solver has a `tests/SideDemand.v` checking recursive bottom side
 demands, actual non-bottom values returned by the demanded constraints, and a
-self-target which is already materialized. The OCaml API regression also uses
-distinct representations of equivalent bottom values.
+self-target which is already materialized. They also check a demanded owner
+that remains bottom while emitting a non-bottom side contribution. The OCaml
+API regression uses distinct representations of equivalent bottom values.
 
 `rocq/common/tests/PartialSemantics.v` checks missing versus defined-bottom
 reads, inconsistent repeated structural reads, a bottom-valued owner emitting
@@ -152,22 +155,34 @@ opam exec -- make regenerate test
 ```
 
 The new semantic regressions are part of `proof-tests`. `Print Assumptions`
-reports accompany the semantic core and concrete counterexamples. Independent
+reports accompany the semantic core and concrete solver regressions. Independent
 validation for this checkpoint passed:
 
 * `make proofs` and `make proof-tests`, including all existing public results;
 * `make regenerate test`, including OCaml smoke, API, and differential checks
   and the Python installation tests;
-* repeated regeneration, with all 58 generated files unchanged;
-* recursive `rocq check` of the updated shared state specifications and
-  Simple public theorem library;
-* separate `rocq check -norec` checks of both new regression libraries after
-  their dependencies had passed the preceding recursive check.
+* repeated regeneration, with all 56 generated OCaml source/interface files unchanged;
+* recursive `rocq check` of the updated shared state specifications and the
+  Simple, Restarting, and Narrowing Fixed Point public theorem libraries;
+* separate `rocq check -norec` checks of the current public interfaces, precision
+  library, and side-demand and closure regression libraries.
 
-The concrete semantic and counterexample assumption reports are closed under
+The concrete semantic and solver-regression assumption reports are closed under
 the global context. No admitted obligations or new axioms were added.
 
 Restarting checkpoint validation: `make proofs proof-tests regenerate test`
 passes, including all feature settings, recursive bottom side demands, the
 OCaml API regression, and the existing precision regressions. Independent
 recursive `rocq check` accepts the public Restarting theorem library.
+
+Narrowing Fixed Point checkpoint validation: all proof libraries and proof
+regressions compile, including the repaired precision results. Extraction,
+generated adapters, examples, the three OCaml API bottom-demand regressions,
+462 library differential cases, Narrowing Fixed Point differential tests, and
+four Python installation tests pass.
+
+Independent recursive `rocq check` accepts the Narrowing Fixed Point theorem
+library, including its termination and precision dependencies. Concrete
+assumption reports for partial correctness, fixedness, combined total
+correctness/fixedness, and returned-value correctness are closed under the
+global context.

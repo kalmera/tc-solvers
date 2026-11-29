@@ -100,7 +100,7 @@ Inductive transition tf : R.config -> R.config -> Prop :=
 | RemoveSide st fr direct target rest k next changed :
     R.write_side_contribution st fr target D.bottom = (next,changed) ->
     transition tf (B.configuration st (R.RunDead fr direct (target::rest) k))
-      (R.continue_dead (N.requeue_source st next (R.frame_owner fr) target)
+      (R.continue_dead (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target)
         fr direct target rest k changed)
 | CommitHigher st fr direct k target rest :
     N.pending_above st (R.frame_owner fr) = Some (target,rest) ->
@@ -184,17 +184,89 @@ Proof. unfold N.requeue_source; destruct N.cell_changed; reflexivity. Qed.
 Lemma requeue_sigma before after source target :
   R.sigma (N.requeue_source before after source target) = R.sigma after.
 Proof. unfold N.requeue_source; destruct N.cell_changed; reflexivity. Qed.
+(** First side demand preserves all old values and schedules the new owner. *)
+Lemma demand_rank st target : R.ranking (N.demand_target st target) = R.ranking st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |rewrite B.materialize_rank; reflexivity]. Qed.
+Lemma demand_contributions st target : R.contributions (N.demand_target st target) = R.contributions st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_readers st target : R.readers (N.demand_target st target) = R.readers st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_targets st target : R.last_targets (N.demand_target st target) = R.last_targets st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_controlled st target : R.controlled (N.demand_target st target) = R.controlled st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_cells st target : R.side_cells (N.demand_target st target) = R.side_cells st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_resets st target : R.reset_at_close (N.demand_target st target) = R.reset_at_close st.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |unfold R.materialize; destruct M.lookup; reflexivity]. Qed.
+Lemma demand_value st target owner : R.sigma_value (N.demand_target st target) owner = R.sigma_value st owner.
+Proof. unfold N.demand_target; destruct R.is_materialized; [reflexivity |rewrite B.materialize_sigma_value; reflexivity]. Qed.
+Lemma demand_keeps_queue st target x : In x (R.queue st) -> In x (R.queue (N.demand_target st target)).
+Proof. intro H; unfold N.demand_target; destruct R.is_materialized; auto; rewrite B.materialize_queue; apply B.enqueue_members; auto. Qed.
+Lemma demand_live st target : B.preserves_live st (N.demand_target st target).
+Proof. unfold N.demand_target; destruct R.is_materialized; [intros x H; exact H |intros x H; apply B.preserves_live_materialize; exact H]. Qed.
+Lemma demand_target_solved st target : B.solved (N.demand_target st target) target.
+Proof. unfold N.demand_target; destruct R.is_materialized eqn:H; [apply B.materialized_solved; exact H |apply B.materialize_live]. Qed.
+Lemma demand_store support st target : B.store_wf support st -> B.known support st target ->
+  B.store_wf support (N.demand_target st target).
+Proof. unfold N.demand_target; destruct R.is_materialized; auto; intros H Htarget; apply B.store_materialize; [apply B.store_enqueue; auto |exact Htarget]. Qed.
+Lemma demand_snapshot st target owners : B.frame_snapshot st (N.demand_target st target) owners.
+Proof. unfold N.demand_target; destruct R.is_materialized; [apply B.snapshot_identity |eapply B.snapshot_compose; [apply B.snapshot_enqueue |apply B.snapshot_materialize]]. Qed.
+Lemma demand_scoped st target : B.reset_scoped st -> B.reset_scoped (N.demand_target st target).
+Proof. unfold N.demand_target; destruct R.is_materialized; auto using B.scoped_materialize, B.scoped_enqueue. Qed.
+Lemma demand_bounded upper st target : B.bounded_state upper st -> B.bounded_state upper (N.demand_target st target).
+Proof. unfold N.demand_target; destruct R.is_materialized; auto using B.bound_materialize, B.bound_enqueue. Qed.
+Lemma demand_queued_new st target owner : B.solved (N.demand_target st target) owner ->
+  B.solved st owner \/ In owner (R.queue (N.demand_target st target)).
+Proof.
+  unfold N.demand_target; destruct (R.is_materialized st target) eqn:Hmat; [auto |].
+  intros Hsolved; destruct (V.eq_dec owner target) as [-> |Hneq].
+  - right; rewrite B.materialize_queue; apply B.enqueue_members; auto.
+  - left; unfold R.materialize in Hsolved; cbn in Hsolved;
+      destruct (M.lookup (R.sigma st) target); [exact Hsolved |].
+    destruct Hsolved as [value Hlookup]; exists value; cbn in Hlookup;
+      rewrite ML.lookup_update_other in Hlookup by exact Hneq; exact Hlookup.
+Qed.
+Lemma demand_aggregate st target owner : R.aggregate (N.demand_target st target) owner = R.aggregate st owner.
+Proof. unfold R.aggregate; now rewrite demand_contributions. Qed.
+Lemma demand_cell st target source observed :
+  R.stored_side_cell (N.demand_target st target) source observed = R.stored_side_cell st source observed /\
+  R.stored_contribution (N.demand_target st target) source observed = R.stored_contribution st source observed.
+Proof. unfold R.stored_side_cell, R.stored_contribution; rewrite demand_cells, demand_contributions; auto. Qed.
+Lemma demand_forward st target : B.forward_readers st -> B.forward_readers (N.demand_target st target).
+Proof. unfold B.forward_readers, R.rank_lt; rewrite demand_readers, demand_controlled, demand_rank; auto. Qed.
+Lemma demand_budget support st target owner phase :
+  B.budget_le (B.round_budget support (N.demand_target st target) owner phase) (B.round_budget support st owner phase).
+Proof.
+  unfold N.demand_target; destruct R.is_materialized; [left; reflexivity |].
+  eapply B.budget_le_trans; [apply B.budget_materialize |left; apply B.budget_enqueue].
+Qed.
+Lemma equal_demand_eliminate support before middle target owner phase next_phase :
+  In target support -> R.sigma middle = R.sigma before ->
+  B.round_budget support (N.demand_target middle target) owner next_phase =
+    B.round_budget support before owner phase -> N.demand_target middle target = middle.
+Proof.
+  intros Hin Hsigma Heq.
+  assert (Hlive : B.preserves_live before (N.demand_target middle target)).
+  { intros x Hx; apply demand_live; eapply B.preserves_live_layout; eauto. }
+  pose proof (@B.equal_budget_no_discovery support before (N.demand_target middle target)
+    owner phase next_phase target Heq Hlive Hin (demand_target_solved middle target)) as Hknown.
+  unfold N.demand_target; unfold R.is_materialized in Hknown |- *; rewrite Hsigma, Hknown; reflexivity.
+Qed.
 Lemma finish_rank before after fr target changed :
   R.ranking (N.finish_write before after fr target changed) = R.ranking after.
-Proof. unfold N.finish_write, N.requeue_source; destruct changed, N.cell_changed; reflexivity. Qed.
+Proof.
+  unfold N.finish_write; rewrite demand_rank; unfold N.requeue_source; destruct changed, N.cell_changed; reflexivity.
+Qed.
 Lemma finish_store support before after fr target changed : B.store_wf support after ->
   B.known support after (R.frame_owner fr) -> B.known support after target ->
   B.store_wf support (N.finish_write before after fr target changed).
 Proof.
-  unfold N.finish_write; intros H Ho Ht; destruct changed;
-    auto using requeue_store.
-  apply B.store_enqueue; [apply requeue_store; auto |].
-  unfold B.known; rewrite requeue_rank; exact Ht.
+  unfold N.finish_write; intros H Ho Ht; apply demand_store; destruct changed.
+  - apply B.store_enqueue; [apply requeue_store; auto |unfold B.known; rewrite requeue_rank; exact Ht].
+  - apply requeue_store; auto.
+  - unfold B.known; cbn; rewrite requeue_rank; exact Ht.
+  - unfold B.known; rewrite requeue_rank; exact Ht.
 Qed.
 Lemma publish_rank targets st fr : R.ranking (N.publish targets st fr) = R.ranking st.
 Proof.
@@ -262,10 +334,12 @@ Proof.
         [eapply B.frame_rank_change |eapply B.stack_rank_change]; eauto.
   - destruct Hwf as [Hs [Hfr [Hpending Hk]]].
     inversion Hpending as [|? ? Htarget Hrest]; subst.
-    assert (Hrank : R.ranking (N.requeue_source st next (R.frame_owner fr) target) = R.ranking st).
-    { rewrite requeue_rank; eapply B.write_rank; exact Hw. }
+    assert (Hrank : R.ranking (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) = R.ranking st).
+    { rewrite demand_rank, requeue_rank; eapply B.write_rank; exact Hw. }
     eapply B.continuation_dead_wf.
-    + apply requeue_store; [eapply B.store_write; eauto |]. unfold B.known; rewrite (B.write_rank Hw); exact (B.ref_owner Hfr).
+    + apply demand_store.
+      * apply requeue_store; [eapply B.store_write; eauto |]. unfold B.known; rewrite (B.write_rank Hw); exact (B.ref_owner Hfr).
+      * unfold B.known; rewrite requeue_rank, (B.write_rank Hw); exact Htarget.
     + eapply B.frame_rank_change; eauto.
     + unfold B.known; rewrite Hrank; exact Htarget.
     + eapply Forall_impl; [|exact Hrest]. intros x Hx; unfold B.known; rewrite Hrank; exact Hx.
@@ -301,20 +375,26 @@ Proof.
 Qed.
 
 Lemma publish_layout targets st fr :
-  R.sigma (N.publish targets st fr) = R.sigma st /\
+  (forall owner, R.sigma_value (N.publish targets st fr) owner = R.sigma_value st owner) /\
   R.readers (N.publish targets st fr) = R.readers st /\
   R.last_targets (N.publish targets st fr) = R.last_targets st.
 Proof.
   revert st; induction targets as [|target rest IH]; intro st; cbn -[R.write_side_contribution N.finish_write]; [auto |].
   destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
   destruct (IH (N.finish_write st next fr target changed)) as [Hs [Hr Ht]].
-  unfold N.finish_write, N.requeue_source in Hs, Hr, Ht |- *;
-    destruct changed, N.cell_changed;
-    destruct (B.write_layout Hw) as [_ [_ [Hsig [Hreaders Htargets]]]];
-    cbn in Hs, Hr, Ht |- *; rewrite Hs, Hr, Ht; auto.
+  unfold N.finish_write in Hs, Hr, Ht |- *; split; [intro owner; rewrite Hs, demand_value |split; [rewrite Hr, demand_readers |rewrite Ht, demand_targets]].
+  all: unfold N.requeue_source; destruct changed, N.cell_changed;
+    destruct (B.write_layout Hw) as [_ [_ [Hsig [Hreaders Htargets]]]]; cbn; auto.
+  all: unfold R.sigma_value; cbn; now rewrite Hsig.
 Qed.
 Lemma publish_preserves_live targets st fr : B.preserves_live st (N.publish targets st fr).
-Proof. apply B.preserves_live_layout, (proj1 (publish_layout targets st fr)). Qed.
+Proof.
+  revert st; induction targets as [|target rest IH]; intros st owner Hsolved; cbn -[R.write_side_contribution N.finish_write]; [exact Hsolved |].
+  destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  apply IH; unfold N.finish_write; apply demand_live; unfold N.requeue_source;
+    destruct changed, N.cell_changed.
+  all: eapply B.preserves_live_layout; [exact (proj1 (proj2 (proj2 (B.write_layout Hw)))) |exact Hsolved].
+Qed.
 Lemma next_preserves_live tf before after : step tf before after ->
   B.preserves_live (R.cfg_state before) (R.cfg_state after).
 Proof.
@@ -323,8 +403,9 @@ Proof.
   - intros x Hx; apply B.preserves_live_materialize; exact Hx.
   - apply B.preserves_live_layout, B.observe_sigma.
   - apply publish_preserves_live.
-  - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |];
-      apply B.preserves_live_layout; cbn; rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))).
+  - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |].
+    all: intros x Hx; apply demand_live;
+      eapply B.preserves_live_layout; [rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))) |exact Hx].
   - apply B.preserves_live_layout; reflexivity.
   - apply B.preserves_live_layout; reflexivity.
   - apply B.preserves_live_layout; reflexivity.
@@ -345,7 +426,7 @@ Proof.
   - apply B.observe_extends.
   - cbn; rewrite publish_rank; apply B.extends_refl.
   - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn;
-      rewrite requeue_rank, (B.write_rank H); apply B.extends_refl.
+      rewrite demand_rank, requeue_rank, (B.write_rank H); apply B.extends_refl.
   - apply B.extends_refl.
   - apply B.extends_refl.
   - apply B.extends_refl.
@@ -366,10 +447,10 @@ Proof.
   - unfold B.active_ordered in *; cbn; rewrite publish_rank; exact Ho.
   - unfold R.continue_dead; destruct changed;
       [destruct (_ && _)%bool eqn:Hchild |];
-      unfold B.active_ordered in *; cbn; rewrite requeue_rank, (B.write_rank H); try exact Ho.
+      unfold B.active_ordered in *; cbn; rewrite demand_rank, requeue_rank, (B.write_rank H); try exact Ho.
     apply B.ordered_add_child; [|exact Ho].
     apply andb_true_iff in Hchild; destruct Hchild as [Hrank _].
-    unfold R.rank_lt in Hrank; rewrite requeue_rank, (B.write_rank H) in Hrank; exact Hrank.
+    unfold R.rank_lt in Hrank; rewrite demand_rank, requeue_rank, (B.write_rank H) in Hrank; exact Hrank.
   - unfold B.active_ordered, N.suspend_commit in *; cbn.
     apply B.ordered_add_child; [exact (proj2 (proj2 (pending_spec H))) |exact Ho].
   - unfold B.active_ordered, N.retry_current in *; cbn; exact Ho.
@@ -415,7 +496,9 @@ Lemma requeue_scoped before after source target : B.reset_scoped after ->
 Proof. unfold N.requeue_source; destruct N.cell_changed; auto using B.scoped_enqueue. Qed.
 Lemma finish_scoped before after fr target changed : B.reset_scoped after ->
   B.reset_scoped (N.finish_write before after fr target changed).
-Proof. unfold N.finish_write; destruct changed; auto using requeue_scoped, B.scoped_enqueue. Qed.
+Proof.
+  unfold N.finish_write; intro H; apply demand_scoped; destruct changed; auto using requeue_scoped, B.scoped_enqueue.
+Qed.
 Lemma publish_scoped targets st fr : B.reset_scoped st -> B.frame_scoped st fr ->
   B.reset_scoped (N.publish targets st fr).
 Proof.
@@ -463,10 +546,10 @@ Proof.
       split; [unfold B.frame_scoped, R.publish_targets; cbn; rewrite publish_rank; exact Hfr |].
       eapply B.scoped_stack_extends with (before := st); [unfold R.publish_targets; cbn; rewrite publish_rank; apply B.extends_refl |exact Hk].
   - destruct Hscope as [Hs [Hfr Hk]].
-    assert (Hrank : R.ranking (N.requeue_source st next (R.frame_owner fr) target) = R.ranking st).
-    { rewrite requeue_rank; eapply B.write_rank; exact H. }
+    assert (Hrank : R.ranking (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) = R.ranking st).
+    { rewrite demand_rank, requeue_rank; eapply B.write_rank; exact H. }
     apply continue_dead_scoped.
-    + apply requeue_scoped; eapply B.scoped_write; eauto.
+    + apply demand_scoped, requeue_scoped; eapply B.scoped_write; eauto.
     + eapply B.scoped_frame_extends with (before := st); [rewrite Hrank; apply B.extends_refl |exact Hfr].
     + eapply B.scoped_stack_extends with (before := st); [rewrite Hrank; apply B.extends_refl |exact Hk].
   - destruct Hscope as [Hs [_ Hk]]; split; [exact Hs |].
@@ -491,7 +574,7 @@ Lemma publish_controlled targets st fr : B.controlled_mono st (N.publish targets
 Proof.
   revert st; induction targets as [|target rest IH]; intro st; cbn -[R.write_side_contribution N.finish_write]; [intros x Hx; exact Hx |].
   destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
-  intros x Hx; apply IH; unfold N.finish_write, N.requeue_source;
+  intros x Hx; apply IH; unfold N.finish_write; rewrite demand_controlled; unfold N.requeue_source;
     destruct changed, N.cell_changed; change (S.mem x (R.controlled next) = true);
     exact (@B.controlled_write st fr target _ next _ Hw x Hx).
 Qed.
@@ -504,7 +587,7 @@ Proof.
   - apply B.controlled_layout; unfold R.observe; destruct (Ranks.observe _ target); reflexivity.
   - apply publish_controlled.
   - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |];
-      intros x Hx; unfold N.requeue_source; destruct N.cell_changed;
+      intros x Hx; cbn [R.cfg_state R.enqueue R.with_queue R.controlled]; rewrite demand_controlled; unfold N.requeue_source; destruct N.cell_changed;
       change (S.mem x (R.controlled next) = true); exact (@B.controlled_write st fr target _ next _ H x Hx).
   - intros x Hx; exact Hx.
   - intros x Hx; exact Hx.
@@ -518,8 +601,7 @@ Proof. unfold N.requeue_source; destruct N.cell_changed; intro H; [apply B.inser
 Lemma finish_keeps_queue before after fr target changed x : In x (R.queue after) ->
   In x (R.queue (N.finish_write before after fr target changed)).
 Proof.
-  unfold N.finish_write; intro H; destruct changed;
-    [apply B.insert_members; right |]; apply requeue_keeps_queue; exact H.
+  unfold N.finish_write; intro H; apply demand_keeps_queue; destruct changed; [apply B.insert_members; right |]; apply requeue_keeps_queue; exact H.
 Qed.
 Lemma publish_keeps_queue targets st fr x : In x (R.queue st) -> In x (R.queue (N.publish targets st fr)).
 Proof.
@@ -533,7 +615,7 @@ Lemma quiet_finish_cell before after fr target changed :
 Proof.
   unfold N.finish_write, N.requeue_source.
   destruct (N.cell_changed before after (R.frame_owner fr) target) eqn:Hcell; auto.
-  intro H; exfalso; apply H; destruct changed; cbn;
+  intro H; exfalso; apply H; apply demand_keeps_queue; destruct changed; cbn;
     apply B.insert_members; [right; apply B.insert_members |]; auto.
 Qed.
 
@@ -608,7 +690,9 @@ Lemma finish_cell before after fr target changed source observed :
     R.stored_side_cell after source observed /\
   R.stored_contribution (N.finish_write before after fr target changed) source observed =
     R.stored_contribution after source observed.
-Proof. unfold N.finish_write, N.requeue_source; destruct changed, N.cell_changed; auto. Qed.
+Proof.
+  unfold N.finish_write; split; [rewrite (proj1 (demand_cell _ _ _ _)) |rewrite (proj2 (demand_cell _ _ _ _))]; unfold N.requeue_source; destruct changed, N.cell_changed; reflexivity.
+Qed.
 Lemma other_cell_write st fr target input next changed source observed :
   R.write_side_contribution st fr target input = (next,changed) ->
   (source,observed) <> (R.frame_owner fr,target) ->
@@ -714,6 +798,8 @@ Record cursor tf (live : V.t -> Prop) st fr body := {
   raw_input : forall target raw, In (target,raw) sides ->
     exists input, M.lookup (R.frame_local_side fr) target = Some input /\ D.leq raw input = true;
   local_targets : local_members fr;
+  current_inputs : forall target, S.mem target (R.frame_current_targets fr) = true ->
+    exists input, M.lookup (R.frame_local_side fr) target = Some input;
   live_spawns : forall target, In target spawns -> live target
 }.
 Lemma fresh_cursor tf live st owner phase : cursor tf live st (R.fresh_frame st owner phase) (tf owner).
@@ -723,6 +809,7 @@ Proof.
   - intros _ target value Hin; contradiction.
   - intros target raw Hin; contradiction.
   - intros target input Hlookup; cbn in Hlookup; rewrite ML.lookup_empty in Hlookup; discriminate.
+  - intros target Hin; cbn in Hin; rewrite SL.empty_spec in Hin; discriminate.
   - intros target Hin; contradiction.
 Qed.
 Lemma cursor_transfer tf P Q before after fr next_fr body :
@@ -731,19 +818,20 @@ Lemma cursor_transfer tf P Q before after fr next_fr body :
   (forall rs, B.quiet_reads before (R.frame_owner fr) rs -> B.quiet_reads after (R.frame_owner fr) rs) ->
   (forall target, P target -> Q target) -> cursor tf P before fr body -> cursor tf Q after next_fr body.
 Proof.
-  intros Ho Hl Ht Hw Hlive [rs ss ps Hp Hr Hraw Htargets Hps].
+  intros Ho Hl Ht Hw Hlive [rs ss ps Hp Hr Hraw Htargets Hinputs Hps].
   refine {| reads := rs; sides := ss; spawns := ps |}.
   - rewrite Ho; exact Hp.
   - rewrite Ho; apply Hw; exact Hr.
   - rewrite Hl; exact Hraw.
   - intros target input Hlookup; rewrite Hl in Hlookup; rewrite Ht; apply Htargets with input; exact Hlookup.
+  - intros target Hmem; rewrite Ht in Hmem; destruct (Hinputs target Hmem) as [input Hlookup]; exists input; now rewrite Hl.
   - intros target Hin; apply Hlive, Hps; exact Hin.
 Qed.
 Lemma get_cursor tf live st fr target next next_fr value tail :
   R.complete_get st fr target = (next,next_fr,value) -> cursor tf live st fr (B.Syntax.Get target tail) ->
   cursor tf live next next_fr (tail value).
 Proof.
-  intros Hget [rs ss ps Hp Hr Hraw Htargets Hps].
+  intros Hget [rs ss ps Hp Hr Hraw Htargets Hinputs Hps].
   assert (Hfields : R.frame_owner next_fr = R.frame_owner fr /\
     R.frame_local_side next_fr = R.frame_local_side fr /\ R.frame_current_targets next_fr = R.frame_current_targets fr).
   { unfold R.complete_get in Hget; B.split_program Hget; auto. }
@@ -756,20 +844,21 @@ Proof.
     + exact (proj2 (B.get_watches_target Hget)).
   - rewrite Hl; exact Hraw.
   - intros observed input Hlookup; rewrite Hl in Hlookup; rewrite Ht; eapply Htargets; exact Hlookup.
+  - intros observed Hmem; rewrite Ht in Hmem; destruct (Hinputs observed Hmem) as [input Hlookup]; exists input; now rewrite Hl.
   - exact Hps.
 Qed.
 Lemma spawn_cursor tf live st fr target tail : live target ->
   cursor tf live st fr (B.Syntax.Spawn target tail) -> cursor tf live st fr tail.
 Proof.
-  intros Htarget [rs ss ps Hp Hr Hraw Htargets Hps].
+  intros Htarget [rs ss ps Hp Hr Hraw Htargets Hinputs Hps].
   refine {| reads := rs; sides := ss; spawns := ps ++ [target];
-    prefix := B.prefix_spawn Hp; watches := Hr; raw_input := Hraw; local_targets := Htargets |}.
+    prefix := B.prefix_spawn Hp; watches := Hr; raw_input := Hraw; local_targets := Htargets; current_inputs := Hinputs |}.
   intros observed Hin; apply in_app_or in Hin; destruct Hin as [Hin|[<-|Hin]]; auto; contradiction.
 Qed.
 Lemma side_cursor tf live st fr target raw tail : cursor tf live st fr (B.Syntax.Side target raw tail) ->
   cursor tf live st (R.with_frame_side fr target (R.accumulated_side_input fr target raw)) tail.
 Proof.
-  intros [rs ss ps Hp Hr Hraw Htargets Hps].
+  intros [rs ss ps Hp Hr Hraw Htargets Hinputs Hps].
   refine {| reads := rs; sides := ss ++ [(target,raw)]; spawns := ps |}.
   - exact (B.prefix_side Hp).
   - exact Hr.
@@ -784,6 +873,12 @@ Proof.
   - intros observed input Hlookup; cbn in Hlookup |- *; apply SL.add_spec.
     destruct (V.eq_dec observed target) as [Hsame|Hneq]; [auto |right].
     rewrite ML.lookup_update_other in Hlookup; auto; eapply Htargets; exact Hlookup.
+  - intros observed Hmem; cbn in Hmem; apply SL.add_spec in Hmem.
+    destruct (V.eq_dec observed target) as [-> |Hneq].
+    + eexists; apply ML.lookup_update_same.
+    + destruct Hmem as [Heq |Hmem]; [congruence |].
+      destruct (Hinputs observed Hmem) as [input Hlookup]; exists input; cbn;
+        rewrite ML.lookup_update_other by exact Hneq; exact Hlookup.
   - exact Hps.
 Qed.
 
@@ -807,14 +902,46 @@ Proof.
   intros Hlocal target input Hinput; split; [eapply Hlocal; exact Hinput |].
   apply publication_covers_input; [apply SL.mem_spec; eapply Hlocal; exact Hinput |exact Hinput].
 Qed.
-Definition empty_cache fr := R.frame_local_side fr = M.empty D.t.
+Definition local_recorded st fr := forall target input,
+  M.lookup (R.frame_local_side fr) target = Some input ->
+  B.side_recorded st (R.frame_owner fr) target.
+Lemma finish_records before after fr target changed :
+  B.records_preserved after (N.finish_write before after fr target changed).
+Proof.
+  apply B.records_layout; unfold N.finish_write; rewrite demand_contributions; unfold N.requeue_source; destruct changed, N.cell_changed; reflexivity.
+Qed.
+Lemma publication_records targets st fr : B.records_preserved st (N.publish targets st fr).
+Proof.
+  revert st; induction targets as [|target rest IH]; intros st source observed Hrecorded;
+    cbn -[R.write_side_contribution N.finish_write]; [exact Hrecorded |].
+  destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  apply IH, finish_records, (proj1 (B.records_write Hw)); exact Hrecorded.
+Qed.
+Lemma publication_records_target targets st fr target : In target targets ->
+  B.side_recorded (N.publish targets st fr) (R.frame_owner fr) target.
+Proof.
+  revert st; induction targets as [|head rest IH]; intros st Hin; [contradiction |].
+  cbn -[R.write_side_contribution N.finish_write].
+  destruct (R.write_side_contribution st fr head _) as [next changed] eqn:Hw.
+  destruct Hin as [<- |Hin]; [|apply IH; exact Hin].
+  apply publication_records, finish_records; exact (proj2 (B.records_write Hw)).
+Qed.
+Lemma publication_recorded st fr : local_members fr ->
+  local_recorded (N.publish (S.elements (R.frame_current_targets fr)) st fr) fr.
+Proof.
+  intros Hlocal target input Hlookup; apply publication_records_target, SL.mem_spec;
+    eapply Hlocal; exact Hlookup.
+Qed.
+Definition empty_cache fr := R.frame_local_side fr = M.empty D.t /\
+  R.frame_current_targets fr = S.empty.
 Lemma reset_cursor tf live st fr : empty_cache fr -> cursor tf live st fr (tf (R.frame_owner fr)).
 Proof.
-  intro Hcache; refine {| reads := []; sides := []; spawns := [] |}.
+  intros [Hcache Hcurrent]; refine {| reads := []; sides := []; spawns := [] |}.
   - apply B.prefix_fresh.
   - intros _ target value Hin; contradiction.
   - intros target raw Hin; contradiction.
   - intros target input Hinput; rewrite Hcache, ML.lookup_empty in Hinput; discriminate.
+  - intros target Hmem; rewrite Hcurrent, SL.empty_spec in Hmem; discriminate.
   - intros target Hin; contradiction.
 Qed.
 
@@ -838,7 +965,7 @@ Definition observing_control tf c : Type :=
   | R.RunRhs fr body k => (cursor tf live st fr body * observing_stack tf live st k)%type
   | R.RunDead fr direct _ k => (cursor tf live st fr (B.Syntax.Ret direct) * observing_stack tf live st k)%type
   | R.RunCommit fr direct k =>
-      (cursor tf live st fr (B.Syntax.Ret direct) * B.side_ledger st fr * observing_stack tf live st k)%type
+      (cursor tf live st fr (B.Syntax.Ret direct) * (B.side_ledger st fr * local_recorded st fr) * observing_stack tf live st k)%type
   | R.RunDrain fr k =>
       (B.guarded_observation tf live st (R.frame_owner fr) * observing_stack tf live st k)%type
   end.
@@ -878,11 +1005,13 @@ Proof.
   - intros owner Hin H; eapply B.guarded_moved; eauto.
 Qed.
 
-Lemma cursor_published tf live st fr body : cursor tf live st fr body -> B.side_ledger st fr ->
+Lemma cursor_published tf live st fr body : cursor tf live st fr body -> B.side_ledger st fr -> local_recorded st fr ->
   B.cursor tf live st fr body.
 Proof.
-  intros [rs ss ps Hp Hr Hraw Htargets Hps] Hledger.
-  exact (@B.Build_cursor tf live st fr body rs ss ps Hp Hr Hraw Hledger Hps).
+  intros [rs ss ps Hp Hr Hraw Htargets Hinputs Hps] Hledger Hrecorded.
+  refine (@B.Build_cursor tf live st fr body rs ss ps Hp Hr Hraw Hledger _ Hps).
+  intros target raw Hin; destruct (Hraw target raw Hin) as [input [Hlookup _]];
+    eapply Hrecorded; exact Hlookup.
 Qed.
 Lemma moved_cursor tf P Q before after fr body owners : B.frame_snapshot before after owners ->
   In (R.frame_owner fr) owners -> (forall target, P target -> Q target) ->
@@ -958,7 +1087,7 @@ Proof.
     inversion Hstep; subst; destruct Hobs as [Hcursor Hstack]; constructor; split;
       [move_cursor (B.snapshot_identity st (R.frame_owner fr :: B.suspended_owners k)) Hlive Hcursor
       |move_stack (B.snapshot_identity st (B.suspended_owners k)) Hlive Hstack].
-  - destruct Hobs as [[Hcursor Hledger] Hstack].
+  - destruct Hobs as [[Hcursor [Hledger Hrecorded]] Hstack].
     destruct (R.set_value st fr direct) as [next next_fr] eqn:Hset.
     inversion Hstep; subst; constructor; split.
     + eapply B.cursor_committed; [exact Hset |exact Hlive |apply cursor_published; auto].
@@ -1013,7 +1142,8 @@ Proof. unfold N.requeue_source; destruct N.cell_changed; auto using B.snapshot_e
 Lemma finish_snapshot before after fr target changed owners :
   B.frame_snapshot after (N.finish_write before after fr target changed) owners.
 Proof.
-  unfold N.finish_write; destruct changed; [eapply B.snapshot_compose; [apply requeue_snapshot |apply B.snapshot_enqueue] |apply requeue_snapshot].
+  unfold N.finish_write; eapply B.snapshot_compose; [|apply demand_snapshot].
+  destruct changed; [eapply B.snapshot_compose; [apply requeue_snapshot |apply B.snapshot_enqueue] |apply requeue_snapshot].
 Qed.
 Lemma publication_snapshot targets st fr owners : (forall owner, In owner owners -> owner <> R.frame_owner fr) ->
   B.frame_snapshot st (N.publish targets st fr) owners.
@@ -1025,8 +1155,12 @@ Proof.
 Qed.
 Lemma publication_quiet targets st fr : B.quiet_preserving st (N.publish targets st fr).
 Proof.
-  destruct (publish_layout targets st fr) as [Hs [Hr _]].
-  apply B.quiet_layout; [exact Hs |exact Hr |intros; apply publish_keeps_queue; assumption].
+  revert st; induction targets as [|target rest IH]; intros st owner reads Hreads;
+    cbn -[R.write_side_contribution N.finish_write]; [exact Hreads |].
+  destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  apply IH; apply (B.snapshot_reads (finish_snapshot st next fr target changed [owner]) (or_introl eq_refl) reads).
+  destruct (B.write_layout Hw) as [_ [Hq [Hs [Hr _]]]].
+  eapply B.quiet_layout; [exact Hs |exact Hr |intros x Hin; rewrite Hq; exact Hin |exact Hreads].
 Qed.
 Lemma continue_dead_snapshot st fr direct target rest k changed owners :
   B.frame_snapshot st (R.cfg_state (R.continue_dead st fr direct target rest k changed)) owners.
@@ -1054,42 +1188,41 @@ Proof.
     + move_stack (B.snapshot_observe st target (B.suspended_owners k)) Hlive Hstack.
   - destruct Hobs as [Hcursor Hstack]; constructor; split; [split |].
     + eapply cursor_move; [|exact Hlive |exact Hcursor].
-      eapply B.quiet_layout; [exact (proj1 (publish_layout (S.elements (R.frame_current_targets fr)) st fr)) |exact (proj1 (proj2 (publish_layout _ _ _))) |].
-      intros; apply publish_keeps_queue; assumption.
-    + apply publication_ledger; exact (local_targets Hcursor).
+      apply publication_quiet.
+    + split; [apply publication_ledger |apply publication_recorded]; exact (local_targets Hcursor).
     + eapply stack_snapshot; [|exact Hlive |exact Hstack].
       eapply B.snapshot_compose; [apply publication_snapshot; apply B.parent_distinct; exact Hunique |apply B.snapshot_publish].
   - destruct Hobs as [Hcursor Hstack].
     assert (Hsnapshot : B.frame_snapshot st (R.cfg_state (R.continue_dead
-      (N.requeue_source st next (R.frame_owner fr) target) fr direct target rest k changed)) (B.suspended_owners k)).
+      (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) fr direct target rest k changed)) (B.suspended_owners k)).
     { eapply B.snapshot_compose; [eapply B.snapshot_side_write; [exact Hw |apply B.parent_distinct; exact Hunique] |].
-      eapply B.snapshot_compose; [apply requeue_snapshot |apply continue_dead_snapshot]. }
+      eapply B.snapshot_compose; [apply requeue_snapshot |eapply B.snapshot_compose; [apply demand_snapshot |apply continue_dead_snapshot]]. }
     assert (Hquiet : B.quiet_preserving st (R.cfg_state (R.continue_dead
-      (N.requeue_source st next (R.frame_owner fr) target) fr direct target rest k changed))).
+      (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) fr direct target rest k changed))).
     { intros observed rs Hrs.
       destruct (B.write_layout Hw) as [_ [Hq [Hs [Hr _]]]].
       assert (Hnext : B.quiet_reads next observed rs).
       { eapply B.quiet_layout; [exact Hs |exact Hr |intros x Hin; rewrite Hq; exact Hin |exact Hrs]. }
       eapply (@B.snapshot_reads next _ [observed]);
         [|left; reflexivity |exact Hnext].
-      eapply B.snapshot_compose; [apply requeue_snapshot |apply continue_dead_snapshot]. }
+      eapply B.snapshot_compose; [apply requeue_snapshot |eapply B.snapshot_compose; [apply demand_snapshot |apply continue_dead_snapshot]]. }
     unfold R.continue_dead in Hsnapshot, Hquiet, Hlive |- *; destruct changed; [destruct (_ && _)%bool |]; constructor; split.
     all: try solve [eapply cursor_move; [exact Hquiet |exact Hlive |exact Hcursor]].
     all: move_stack Hsnapshot Hlive Hstack.
-  - destruct Hobs as [[Hcursor Hledger] Hstack].
+  - destruct Hobs as [[Hcursor [Hledger Hrecorded]] Hstack].
     destruct (pending_spec Hp) as [_ [Hpop Hhigher]].
     assert (Hsnapshot : B.frame_snapshot st (R.with_queue st rest) (R.frame_owner fr :: B.suspended_owners k)).
     { eapply B.snapshot_pop; [destruct (R.queue st); inversion Hpop; reflexivity |].
       apply B.child_distinct with (order := R.ranking st); auto. }
-    constructor; split; [split; [reflexivity |reflexivity] |move_parents Hsnapshot Hlive Hstack].
-  - destruct Hobs as [[Hcursor Hledger] Hstack]; constructor; split; [apply fresh_cursor |].
+    constructor; split; [repeat split; reflexivity |move_parents Hsnapshot Hlive Hstack].
+  - destruct Hobs as [[Hcursor [Hledger Hrecorded]] Hstack]; constructor; split; [apply fresh_cursor |].
     move_stack (@clear_snapshot st (R.frame_owner fr) (B.suspended_owners k) (B.parent_distinct Hunique)) Hlive Hstack.
   - destruct Hobs as [[Hempty Hbody] Hstack].
     destruct (pending_spec Hp) as [_ [Hpop Hhigher]].
     assert (Hsnapshot : B.frame_snapshot st (R.with_queue st rest) (R.frame_owner fr :: B.suspended_owners k)).
     { eapply B.snapshot_pop; [destruct (R.queue st); inversion Hpop; reflexivity |].
       apply B.child_distinct with (order := R.ranking st); auto. }
-    constructor; split; [split; [reflexivity |reflexivity] |move_parents Hsnapshot Hlive Hstack].
+    constructor; split; [repeat split; reflexivity |move_parents Hsnapshot Hlive Hstack].
   - destruct Hobs as [[Hempty ->] Hstack]; constructor; split; [apply reset_cursor; exact Hempty |].
     move_stack (@clear_snapshot st (R.frame_owner fr) (B.suspended_owners k) (B.parent_distinct Hunique)) Hlive Hstack.
 Qed.
@@ -1116,7 +1249,7 @@ Proof.
       [left; rewrite B.materialize_queue; exact Hq |right; left; reflexivity].
   - left; rewrite B.observe_queue; exact Hx.
   - left; apply publish_keeps_queue; exact Hx.
-  - left; apply continued_queue, requeue_keeps_queue; rewrite (B.write_queue H); exact Hx.
+  - left; apply continued_queue, demand_keeps_queue, requeue_keeps_queue; rewrite (B.write_queue H); exact Hx.
   - destruct (pending_spec H) as [_ [Hpop _]];
       destruct (@B.popped_members (R.queue st) target rest x Hpop Hx) as [->|Hin];
       [right; left; reflexivity |left; exact Hin].
@@ -1160,7 +1293,7 @@ Proof.
     intro Heq; subst query; inversion Hunique as [|head parents Hnot Hrest]; subst; apply Hnot; apply B.drained_parent; exact Hd.
   - rewrite B.observe_queue; exact Hq.
   - apply publish_keeps_queue; exact Hq.
-  - apply continued_queue, requeue_keeps_queue; rewrite (B.write_queue H); exact Hq.
+  - apply continued_queue, demand_keeps_queue, requeue_keeps_queue; rewrite (B.write_queue H); exact Hq.
   - destruct (pending_spec H) as [_ [Hpop _]].
     destruct (@B.popped_members (R.queue st) target rest query Hpop Hq) as [Heq|Hin]; [|exact Hin].
     subst query; inversion Hunique as [|head parents Hnot Hrest]; subst; exfalso; apply Hnot; right; apply B.drained_parent; exact Hd.
@@ -1190,7 +1323,9 @@ Lemma finish_bound before after fr target changed owner :
   D.leq (R.aggregate after owner) (R.sigma_value after owner) = true ->
   D.leq (R.aggregate (N.finish_write before after fr target changed) owner)
     (R.sigma_value (N.finish_write before after fr target changed) owner) = true.
-Proof. unfold N.finish_write, N.requeue_source; destruct changed, N.cell_changed; auto. Qed.
+Proof.
+  unfold N.finish_write; rewrite demand_aggregate, demand_value; unfold N.requeue_source; destruct changed, N.cell_changed; auto.
+Qed.
 Lemma publication_incoming targets st fr owner : ~ In owner (R.queue (N.publish targets st fr)) ->
   D.leq (R.aggregate st owner) (R.sigma_value st owner) = true ->
   D.leq (R.aggregate (N.publish targets st fr) owner) (R.sigma_value (N.publish targets st fr) owner) = true.
@@ -1200,7 +1335,7 @@ Proof.
   apply IH; [exact Hquiet |]. apply finish_bound.
   eapply B.write_preserves_incoming; [exact Hw |exact Hbound |].
   intros Hchanged Heq; subst owner changed; apply Hquiet, publish_keeps_queue.
-  unfold N.finish_write; apply B.insert_members; auto.
+  unfold N.finish_write; apply demand_keeps_queue, B.insert_members; auto.
 Qed.
 Lemma continued_ready_target st fr direct target rest k owner :
   NoDup (B.active_owners (R.cfg_control (R.continue_dead st fr direct target rest k true))) ->
@@ -1227,6 +1362,9 @@ Proof.
     { eapply B.write_preserves_incoming; [exact H |exact Hbound |].
       intro Hchanged; subst changed; eapply continued_ready_target; eauto. }
     unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |];
+      change (D.leq (R.aggregate (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) owner)
+        (R.sigma_value (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) owner) = true);
+      rewrite demand_aggregate, demand_value;
       unfold N.requeue_source; destruct N.cell_changed; exact Hnext.
   - exact Hbound.
   - exact Hbound.
@@ -1271,6 +1409,25 @@ Proof.
     cbn [R.cfg_control B.waiting_stack] in Hwaiting |- *;
     eapply B.waiting_lift; [exact Hlive |exact Hwaiting].
 Qed.
+Lemma finish_solved_origin before after fr target changed owner :
+  B.solved (N.finish_write before after fr target changed) owner ->
+  B.solved after owner \/ In owner (R.queue (N.finish_write before after fr target changed)).
+Proof.
+  unfold N.finish_write; intro Hsolved; apply demand_queued_new in Hsolved.
+  destruct Hsolved as [Hold |Hqueued]; [left |right; exact Hqueued].
+  unfold N.requeue_source in Hold; destruct changed, N.cell_changed; exact Hold.
+Qed.
+Lemma publication_solved_origin targets st fr owner : B.solved (N.publish targets st fr) owner ->
+  B.solved st owner \/ In owner (R.queue (N.publish targets st fr)).
+Proof.
+  revert st; induction targets as [|target rest IH]; intros st Hsolved;
+    cbn -[R.write_side_contribution N.finish_write] in Hsolved |- *; [auto |].
+  destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  destruct (IH _ Hsolved) as [Hfirst |Hqueued]; [|right; exact Hqueued].
+  destruct (@finish_solved_origin st next fr target changed owner Hfirst) as [Hold |Hnew].
+  - left; eapply B.solved_layout_back; [exact (proj1 (proj2 (proj2 (B.write_layout Hw)))) |exact Hold].
+  - right; apply publish_keeps_queue; exact Hnew.
+Qed.
 Lemma next_solved_origin tf before after : B.frames_live before -> B.waiting_control before ->
   step tf before after -> forall owner, B.solved (R.cfg_state after) owner ->
   B.solved (R.cfg_state before) owner \/ In owner (R.queue (R.cfg_state after)) \/
@@ -1281,10 +1438,12 @@ Proof.
   - apply B.solved_materialize_back in Hsolved; destruct Hsolved as [Hsolved | ->];
       [left; exact Hsolved |right; right; left; reflexivity].
   - left; eapply B.solved_layout_back; [apply B.observe_sigma |exact Hsolved].
-  - left; eapply B.solved_layout_back; [exact (proj1 (publish_layout (S.elements (R.frame_current_targets fr)) st fr)) |exact Hsolved].
-  - left; eapply B.solved_layout_back; [|exact Hsolved].
-    unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn;
-      rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))).
+  - destruct (@publication_solved_origin (S.elements (R.frame_current_targets fr)) st fr query Hsolved) as [Hold |Hqueued]; [left; exact Hold |right; left; exact Hqueued].
+  - assert (Hd : B.solved (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) query).
+    { unfold R.continue_dead in Hsolved; destruct changed; [destruct (_ && _)%bool |]; exact Hsolved. }
+    destruct (@demand_queued_new (N.requeue_source st next (R.frame_owner fr) target) target query Hd) as [Hold |Hqueued].
+    + left; eapply B.solved_layout_back; [rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))) |exact Hold].
+    + right; left; apply continued_queue; exact Hqueued.
   - left; exact Hsolved.
   - left; exact Hsolved.
   - left; exact Hsolved.
@@ -1302,7 +1461,7 @@ Proof.
     intros x [<-|Hin]; [intro Heq; apply Habefore; rewrite Heq; left; reflexivity |contradiction].
   - eapply B.snapshot_compose; [eapply B.snapshot_side_write; [exact H |] |].
     + intros x [<-|Hin]; [intro Heq; apply Habefore; rewrite Heq; left; reflexivity |contradiction].
-    + eapply B.snapshot_compose; [apply requeue_snapshot |apply continue_dead_snapshot].
+    + eapply B.snapshot_compose; [apply requeue_snapshot |eapply B.snapshot_compose; [apply demand_snapshot |apply continue_dead_snapshot]].
   - destruct (pending_spec H) as [_ [Hpop _]]. eapply B.snapshot_pop.
     + destruct (R.queue st); inversion Hpop; reflexivity.
     + intros x [<-|Hin]; [intro Heq; apply Haafter; subst owner; left; reflexivity |contradiction].
@@ -1423,6 +1582,307 @@ Proof.
   apply (B.completed_is_post_solution Hdone); intros target raw Hin.
   apply (invariant_incoming Hsem); split; [exact (proj1 (Hidle target)) |left; exact (proj2 (Hidle target))].
 Qed.
+Module SideClosure.
+Definition cell_target st target := exists source, B.side_recorded st source target.
+Definition guarded st := forall target, cell_target st target -> B.solved st target.
+Lemma contributions_observe st target : R.contributions (R.observe st target) = R.contributions st.
+Proof. unfold R.observe; destruct (Ranks.observe (R.ranking st) target); reflexivity. Qed.
+Lemma contributions_materialize st target : R.contributions (R.materialize st target) = R.contributions st.
+Proof. unfold R.materialize; destruct (M.lookup (R.sigma st) target); reflexivity. Qed.
+Lemma contributions_close st owner : R.contributions (R.reset_registered_cells st owner) = R.contributions st.
+Proof. unfold R.reset_registered_cells; destruct Features.restart_side_phases; reflexivity. Qed.
+Lemma guarded_layout before after : R.contributions after = R.contributions before ->
+  B.preserves_live before after -> guarded before -> guarded after.
+Proof.
+  intros Hcontrib Hlive Hguard target Hcell; apply Hlive, Hguard;
+    unfold cell_target, B.side_recorded in Hcell |- *; now rewrite Hcontrib in Hcell.
+Qed.
+Lemma cell_write_origin st fr written input next changed target :
+  R.write_side_contribution st fr written input = (next,changed) ->
+  cell_target next target -> target = written \/ cell_target st target.
+Proof.
+  intros Hwrite Hcell; destruct (V.eq_dec target written) as [Heq |Hneq]; [now left |right].
+  unfold R.write_side_contribution in Hwrite; inversion Hwrite; subst next changed.
+  unfold cell_target, B.side_recorded, R.register_reset, R.promote_side_target in Hcell;
+    destruct (R.rank_lt st written (R.frame_owner fr)); cbn in Hcell;
+    rewrite B.row_other in Hcell by exact Hneq; exact Hcell.
+Qed.
+Lemma finish_guarded st fr target input next changed :
+  R.write_side_contribution st fr target input = (next,changed) -> guarded st ->
+  guarded (N.finish_write st next fr target changed).
+Proof.
+  intros Hw Hguard observed Hcell.
+  assert (Hcontrib : R.contributions (N.finish_write st next fr target changed) = R.contributions next).
+  { unfold N.finish_write; rewrite demand_contributions; unfold N.requeue_source; destruct changed, N.cell_changed; reflexivity. }
+  unfold cell_target, B.side_recorded in Hcell; rewrite Hcontrib in Hcell.
+  destruct (@cell_write_origin st fr target input next changed observed Hw Hcell) as [-> |Hold].
+  - unfold N.finish_write; apply demand_target_solved.
+  - unfold N.finish_write; apply demand_live; unfold N.requeue_source; destruct changed, N.cell_changed.
+    all: eapply B.preserves_live_layout; [exact (proj1 (proj2 (proj2 (B.write_layout Hw)))) |apply Hguard; exact Hold].
+Qed.
+Lemma demanded_write_guarded st fr target input next changed :
+  R.write_side_contribution st fr target input = (next,changed) -> guarded st ->
+  guarded (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target).
+Proof.
+  intros Hw Hguard observed Hcell.
+  unfold cell_target, B.side_recorded in Hcell; rewrite demand_contributions in Hcell;
+    unfold N.requeue_source in Hcell; destruct N.cell_changed; cbn [R.enqueue R.with_queue R.contributions] in Hcell.
+  all: destruct (@cell_write_origin st fr target input next changed observed Hw Hcell) as [-> |Hold].
+  all: try solve [apply demand_target_solved].
+  all: apply demand_live; unfold N.requeue_source; destruct N.cell_changed.
+  all: eapply B.preserves_live_layout; [exact (proj1 (proj2 (proj2 (B.write_layout Hw)))) |apply Hguard; exact Hold].
+Qed.
+Lemma publication_guarded targets st fr : guarded st -> guarded (N.publish targets st fr).
+Proof.
+  revert st; induction targets as [|target rest IH]; intros st Hguard; cbn -[R.write_side_contribution N.finish_write]; [exact Hguard |].
+  destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  apply IH; eapply finish_guarded; eauto.
+Qed.
+Lemma core_contributions tf before after : B.step tf before after -> core_rule (R.cfg_control before) ->
+  R.contributions (R.cfg_state after) = R.contributions (R.cfg_state before).
+Proof.
+  destruct before as [st ctrl]; unfold B.step, R.next_config; intros Hstep Hcore;
+    cbn [R.cfg_state R.cfg_control] in Hstep, Hcore |- *.
+  destruct ctrl; cbn [core_rule R.cfg_control] in Hcore; try contradiction;
+    cbn [R.cfg_control] in Hstep; B.split_program Hstep;
+    cbn [core_rule] in Hcore; try contradiction; try congruence.
+  all: cbn [R.cfg_state R.with_queue R.enqueue R.requeue_changed_controlled_owner R.publish_targets R.contributions].
+  all: try reflexivity.
+  all: try solve [repeat rewrite contributions_observe; repeat rewrite contributions_materialize; repeat rewrite contributions_close;
+    cbn [R.enqueue R.with_queue R.contributions]; repeat rewrite contributions_observe; reflexivity].
+  all: try solve [match goal with Hget : R.complete_get _ _ _ = (_,_,_) |- _ =>
+    rewrite (proj1 (proj2 (proj2 (B.get_layout Hget))));
+    repeat match goal with |- context [if ?b then _ else _] => destruct b end;
+    cbn [R.enqueue R.with_queue R.contributions]; rewrite contributions_observe; reflexivity end].
+  all: try solve [match goal with Hget : R.complete_get _ _ _ = (_,_,_) |- _ =>
+    rewrite (proj1 (proj2 (proj2 (B.get_layout Hget)))); reflexivity end].
+  all: try solve [match goal with Hset : R.set_value _ _ _ = (_,_) |- _ =>
+    rewrite (B.commit_contributions (@B.commit_footprint _ _ _ _ _ Hset)); reflexivity end].
+Qed.
+Lemma guarded_step tf before after : step tf before after -> guarded (R.cfg_state before) -> guarded (R.cfg_state after).
+Proof.
+  intros Hstep Hguard; pose proof (next_preserves_live Hstep) as Hlive;
+    apply step_view in Hstep; destruct Hstep.
+  - eapply guarded_layout; [eapply core_contributions; eauto |exact Hlive |exact Hguard].
+  - eapply guarded_layout; [cbn; rewrite contributions_materialize; reflexivity |exact Hlive |exact Hguard].
+  - eapply guarded_layout; [apply contributions_observe |exact Hlive |exact Hguard].
+  - apply publication_guarded; exact Hguard.
+  - pose proof (demanded_write_guarded H Hguard) as Hwritten;
+      unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; exact Hwritten.
+  - exact Hguard.
+  - exact Hguard.
+  - exact Hguard.
+  - exact Hguard.
+Qed.
+Lemma initial_guarded roots : guarded (R.cfg_state (R.initial_config roots)).
+Proof.
+  intros target [source [value Hlookup]].
+  cbn [R.initial_config R.cfg_state R.empty_state R.contributions] in Hlookup.
+  unfold R.lookup_map in Hlookup; rewrite ML.lookup_empty, ML.lookup_empty in Hlookup; discriminate.
+Qed.
+Theorem reachable_guarded tf roots c : reachable tf roots c -> guarded (R.cfg_state c).
+Proof.
+  intro Hpath; pose proof (@initial_guarded roots) as Hinitial;
+    revert Hinitial; induction Hpath; intro Hguard; [exact Hguard |apply IHHpath; eapply guarded_step; eauto].
+Qed.
+End SideClosure.
+Module PastDemands.
+Definition published_live st := forall owner target,
+  S.mem target (R.lookup_set (R.last_targets st) owner) = true -> B.solved st target.
+Definition frame_live st fr := forall target,
+  S.mem target (R.frame_previous_targets fr) = true -> B.solved st target.
+Fixpoint stack_live st k : Prop :=
+  match k with
+  | R.KLoop | R.KSeedLoop _ => True
+  | R.KAfterGet fr _ _ rest | R.KAfterSide fr _ rest | R.KAfterSpawn fr _ rest
+  | R.KDrain fr rest => frame_live st fr /\ stack_live st rest
+  | R.KDead fr _ pending rest => frame_live st fr /\ Forall (B.solved st) pending /\ stack_live st rest
+  end.
+Definition control_live st ctrl : Prop :=
+  match ctrl with
+  | R.RunLoop | R.RunSeeds _ | R.RunSeedLoop _ => True
+  | R.StartEpisode _ k | R.Return k => stack_live st k
+  | R.RunRhs fr _ k | R.RunCommit fr _ k | R.RunDrain fr k => frame_live st fr /\ stack_live st k
+  | R.RunDead fr _ pending k => frame_live st fr /\ Forall (B.solved st) pending /\ stack_live st k
+  end.
+Lemma frame_forward before after fr : B.preserves_live before after -> frame_live before fr -> frame_live after fr.
+Proof. intros Hl Hfr target Hin; apply Hl, Hfr; exact Hin. Qed.
+Lemma stack_forward before after k : B.preserves_live before after -> stack_live before k -> stack_live after k.
+Proof.
+  intros Hl H; induction k; cbn in *; try exact I.
+  all: destruct H as [Hfr Hrest]; split; [eapply frame_forward; eauto |].
+  all: try solve [apply IHk; exact Hrest].
+  destruct Hrest as [Hp Hrest]; split; [eapply Forall_impl; [intros x Hx; apply Hl; exact Hx |exact Hp] |apply IHk; exact Hrest].
+Qed.
+Lemma control_forward before after ctrl : B.preserves_live before after -> control_live before ctrl -> control_live after ctrl.
+Proof.
+  intros Hl H; destruct ctrl; cbn in *; try exact I; try solve [eapply stack_forward; eauto].
+  all: destruct H as [Hfr Hrest]; split; [eapply frame_forward; eauto |].
+  all: try solve [eapply stack_forward; eauto].
+  destruct Hrest as [Hp Hrest]; split; [eapply Forall_impl; [intros x Hx; apply Hl; exact Hx |exact Hp] |eapply stack_forward; eauto].
+Qed.
+Lemma published_layout before after : R.last_targets after = R.last_targets before ->
+  B.preserves_live before after -> published_live before -> published_live after.
+Proof. intros Htargets Hl Hpub owner target Hin; apply Hl, Hpub with owner; now rewrite <- Htargets. Qed.
+Lemma fresh_live st owner phase : published_live st -> frame_live st (R.fresh_frame st owner phase).
+Proof. intros Hpub target Hin; exact (Hpub owner target Hin). Qed.
+Lemma publish_target_solved targets st fr target : In target targets -> B.solved (N.publish targets st fr) target.
+Proof.
+  revert st; induction targets as [|head rest IH]; intros st Hin; [contradiction |].
+  cbn -[R.write_side_contribution N.finish_write].
+  destruct (R.write_side_contribution st fr head _) as [next changed] eqn:Hw.
+  destruct Hin as [<- |Hin]; [|apply IH; exact Hin].
+  apply publish_preserves_live; unfold N.finish_write; apply demand_target_solved.
+Qed.
+Lemma published_publication st fr : published_live st -> published_live
+  (R.publish_targets (N.publish (S.elements (R.frame_current_targets fr)) st fr) fr).
+Proof.
+  intros Hpub owner target Hin; unfold R.publish_targets in Hin; cbn in Hin.
+  destruct (V.eq_dec owner (R.frame_owner fr)) as [-> |Hneq].
+  - unfold R.lookup_set in Hin; rewrite ML.lookup_update_same in Hin.
+    apply publish_target_solved, SL.mem_spec; exact Hin.
+  - unfold R.lookup_set in Hin; rewrite ML.lookup_update_other in Hin by exact Hneq.
+    rewrite (proj2 (proj2 (publish_layout _ st fr))) in Hin.
+    apply publish_preserves_live; eapply Hpub; exact Hin.
+Qed.
+Lemma core_targets tf before after : B.step tf before after -> core_rule (R.cfg_control before) ->
+  R.last_targets (R.cfg_state after) = R.last_targets (R.cfg_state before).
+Proof.
+  destruct before as [st ctrl]; unfold B.step, R.next_config; intros Hstep Hcore;
+    cbn [R.cfg_state R.cfg_control] in Hstep, Hcore |- *.
+  destruct ctrl; cbn [core_rule R.cfg_control] in Hcore; try contradiction;
+    cbn [R.cfg_control] in Hstep; B.split_program Hstep;
+    cbn [core_rule] in Hcore; try contradiction; try congruence.
+  all: cbn [R.cfg_state R.with_queue R.enqueue R.requeue_changed_controlled_owner R.last_targets].
+  all: try reflexivity.
+  all: try solve [match goal with Hget : R.complete_get _ _ _ = (_,_,_) |- _ =>
+    let Htargets := fresh in destruct (B.get_layout Hget) as [_ [_ [_ [_ [_ [Htargets _]]]]]]; rewrite Htargets;
+    unfold R.observe, R.materialize; repeat match goal with |- context [match ?p with _ => _ end] => destruct p end; reflexivity end].
+  all: try solve [match goal with Hset : R.set_value _ _ _ = (_,_) |- _ =>
+    rewrite (B.commit_targets (@B.commit_footprint _ _ _ _ _ Hset)); reflexivity end].
+  all: unfold R.observe, R.materialize, R.reset_registered_cells;
+    repeat match goal with |- context [match ?p with _ => _ end] => destruct p | |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
+
+
+Lemma core_control tf before after : published_live (R.cfg_state before) ->
+  control_live (R.cfg_state before) (R.cfg_control before) -> B.step tf before after ->
+  core_rule (R.cfg_control before) -> control_live (R.cfg_state after) (R.cfg_control after).
+Proof.
+  intros Hpub Hpast Hstep Hcore.
+  pose proof (B.next_preserves_live Hstep) as Hlive.
+  pose proof (@control_forward _ _ _ Hlive Hpast) as Hlift.
+  assert (Hpubnext : published_live (R.cfg_state after)) by
+    (eapply published_layout; [eapply core_targets; eauto |exact Hlive |exact Hpub]).
+  destruct before as [st ctrl]; unfold B.step, R.next_config in Hstep;
+    cbn [R.cfg_state R.cfg_control] in Hstep, Hcore, Hlift.
+  destruct ctrl; cbn [core_rule R.cfg_control] in Hcore; try contradiction;
+    cbn [R.cfg_control] in Hstep; B.split_program Hstep;
+    cbn [core_rule] in Hcore; try contradiction; try congruence.
+  all: cbn [R.cfg_state R.cfg_control control_live stack_live] in Hlift, Hpubnext |- *.
+  all: try exact I; try exact Hlift; try solve [tauto].
+  all: try solve [split; [apply fresh_live; exact Hpubnext |tauto]].
+  all: try match goal with
+  | Hget : R.complete_get _ ?fr _ = (_,?next_fr,_) |- _ =>
+    let Hp := fresh in assert (Hp : R.frame_previous_targets next_fr = R.frame_previous_targets fr)
+      by (unfold R.complete_get in Hget; B.split_program Hget; reflexivity);
+    unfold frame_live in *; rewrite Hp; exact Hlift
+  end.
+  all: try match goal with
+  | Hset : R.set_value _ ?fr _ = (_,?next_fr) |- _ =>
+    let Hp := fresh in assert (Hp : R.frame_previous_targets next_fr = R.frame_previous_targets fr)
+      by (unfold R.set_value in Hset; B.split_program Hset; reflexivity);
+    unfold frame_live in *; rewrite Hp; exact Hlift
+  end.
+  all: try solve [destruct Hlift as [Hfr [Hp Hstack]]; inversion Hp; subst; repeat split; assumption].
+  all: try solve [destruct Hlift as [Hfr Hstack]; repeat split; auto; apply Forall_forall; intros target Hin;
+    apply SL.mem_spec in Hin; apply Hfr; exact Hin].
+Qed.
+
+Lemma next_published tf before after : step tf before after -> published_live (R.cfg_state before) ->
+  published_live (R.cfg_state after).
+Proof.
+  intros Hstep Hpub; pose proof (next_preserves_live Hstep) as Hl; apply step_view in Hstep; destruct Hstep.
+  - eapply published_layout; [eapply core_targets; eauto |exact Hl |exact Hpub].
+  - eapply published_layout with (before := st); [unfold R.materialize; cbn; destruct M.lookup; reflexivity |exact Hl |exact Hpub].
+  - eapply published_layout with (before := st); [unfold R.observe; destruct Ranks.observe; reflexivity |exact Hl |exact Hpub].
+  - apply published_publication; exact Hpub.
+  - eapply published_layout with (before := st); [|exact Hl |exact Hpub].
+    unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn -[N.demand_target N.requeue_source];
+      rewrite demand_targets; unfold N.requeue_source; destruct N.cell_changed;
+      exact (proj2 (proj2 (proj2 (proj2 (B.write_layout H))))).
+  - eapply published_layout with (before := st); [reflexivity |exact Hl |exact Hpub].
+  - eapply published_layout with (before := st); [reflexivity |exact Hl |exact Hpub].
+  - eapply published_layout with (before := st); [reflexivity |exact Hl |exact Hpub].
+  - eapply published_layout with (before := st); [reflexivity |exact Hl |exact Hpub].
+Qed.
+Lemma next_control tf before after : step tf before after -> published_live (R.cfg_state before) ->
+  control_live (R.cfg_state before) (R.cfg_control before) -> control_live (R.cfg_state after) (R.cfg_control after).
+Proof.
+  intros Hstep Hpub Hpast.
+  pose proof (@control_forward _ _ _ (next_preserves_live Hstep) Hpast) as Hlift.
+  pose proof (next_published Hstep Hpub) as Hpubnext.
+  apply step_view in Hstep; destruct Hstep.
+  - exact (@core_control tf before after Hpub Hpast H H0).
+  - cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration] in Hlift, Hpubnext |- *.
+    split; [apply fresh_live; exact Hpubnext |exact Hlift].
+  - exact Hlift.
+  - cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration] in Hlift |- *; tauto.
+  - unfold R.continue_dead in Hlift |- *; destruct changed; [destruct (_ && _)%bool |];
+      cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration] in Hlift |- *;
+      destruct Hlift as [Hfr [Hp Hstack]]; inversion Hp; subst; repeat split; assumption.
+  - cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration N.suspend_commit] in Hlift, Hpubnext |- *.
+    split; [intros query Hin; apply Hpubnext with (owner := R.frame_owner fr); exact Hin |tauto].
+  - cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration N.retry_current] in Hlift, Hpubnext |- *.
+    split; [intros query Hin; apply Hpubnext with (owner := R.frame_owner fr); exact Hin |tauto].
+  - cbn [R.cfg_state R.cfg_control control_live stack_live B.configuration N.suspend_commit] in Hlift, Hpubnext |- *.
+    split; [intros query Hin; apply Hpubnext with (owner := R.frame_owner fr); exact Hin |tauto].
+  - exact Hlift.
+Qed.
+Theorem reachable_live tf roots c : reachable tf roots c ->
+  published_live (R.cfg_state c) /\ control_live (R.cfg_state c) (R.cfg_control c).
+Proof.
+  intro Hpath; assert (Hinitial : published_live (R.cfg_state (R.initial_config roots)) /\
+    control_live (R.cfg_state (R.initial_config roots)) (R.cfg_control (R.initial_config roots))).
+  { split; [|exact I]; intros owner target Hin; unfold R.lookup_set in Hin;
+      cbn in Hin; rewrite ML.lookup_empty, SL.empty_spec in Hin; discriminate. }
+  revert Hinitial; induction Hpath; intros [Hpub Hctrl]; [auto |].
+  apply IHHpath; split; [eapply next_published |eapply next_control]; eauto.
+Qed.
+Theorem reachable_dead_target tf roots st fr direct target rest k :
+  reachable tf roots (B.configuration st (R.RunDead fr direct (target::rest) k)) -> B.solved st target.
+Proof.
+  intro Hr; pose proof (proj2 (reachable_live Hr)) as Hctrl.
+  cbn [control_live B.configuration R.cfg_state R.cfg_control] in Hctrl.
+  destruct Hctrl as [_ [Hp _]]; exact (Forall_inv Hp).
+Qed.
+End PastDemands.
+
+Theorem successful_side_targets_defined fuel tf roots final :
+  N.solve_fuel fuel tf roots = Some final -> B.PartialSpec.side_targets_defined tf final.
+Proof.
+  intros Hrun owner owner_value Howner result Hvalid target raw Hin.
+  destruct (@successful_path fuel tf roots final Hrun) as [Hpath Hquiet].
+  pose proof (reachable_semantic_invariant Hpath) as Hsem.
+  assert (Hidle : B.idle (B.terminal final) owner).
+  { split; [change (~ In owner (R.queue final)); rewrite Hquiet; auto |cbn; auto]. }
+  destruct (invariant_settled Hsem (ex_intro _ owner_value Howner) Hidle) as [Hdone].
+  assert (Hdonevalid : Sem.valid_observation (B.PartialSpec.state_valuation final) (tf owner) (B.completed_result Hdone)).
+  { split; [exact (B.completed_trace Hdone) |].
+    intros y v Hread; exact (proj1 (B.completed_reads Hdone y v Hread)). }
+  assert (Heq : result = B.completed_result Hdone) by (eapply Sem.valid_observation_unique; eauto).
+  apply (@SideClosure.reachable_guarded tf roots (B.terminal final) Hpath target).
+  exists owner; apply (B.completed_recorded Hdone) with raw; now rewrite <- Heq.
+Qed.
+Theorem successful_run_partial_correct fuel tf roots final :
+  N.solve_fuel fuel tf roots = Some final -> B.PartialSpec.correct_final_state tf roots final.
+Proof.
+  intro Hrun; eapply B.PartialSpec.of_legacy.
+  - intros st x; reflexivity.
+  - exact (@successful_run_correct fuel tf roots final Hrun).
+  - exact (@successful_side_targets_defined fuel tf roots final Hrun).
+Qed.
+
 Section UpperBounds.
 Variable update_bounded : forall side x phase old input upper,
   D.leq old upper = true -> D.leq input upper = true ->
@@ -1432,7 +1892,9 @@ Lemma requeue_bounded upper before after source target : B.bounded_state upper a
 Proof. unfold N.requeue_source; destruct N.cell_changed; auto using B.bound_enqueue. Qed.
 Lemma finish_bounded upper before after fr target changed : B.bounded_state upper after ->
   B.bounded_state upper (N.finish_write before after fr target changed).
-Proof. unfold N.finish_write; destruct changed; auto using requeue_bounded, B.bound_enqueue. Qed.
+Proof.
+  unfold N.finish_write; intro H; apply demand_bounded; destruct changed; auto using requeue_bounded, B.bound_enqueue.
+Qed.
 Lemma publication_bounded upper targets st fr : B.bounded_state upper st -> B.bounded_frame upper fr ->
   B.bounded_state upper (N.publish targets st fr).
 Proof.
@@ -1461,7 +1923,7 @@ Proof.
     + apply B.bound_publish, publication_bounded; assumption.
     + exact (conj Hfr (conj Hdirect Hk)).
   - destruct Hctrl as [Hfr [Hdirect Hk]].
-    eapply B.bound_continue_dead; [apply requeue_bounded |exact Hfr |exact Hdirect |exact Hk].
+    eapply B.bound_continue_dead; [apply demand_bounded, requeue_bounded |exact Hfr |exact Hdirect |exact Hk].
     eapply B.bound_write; [exact update_bounded |exact Hst |apply DL.bottom_least |exact H].
   - destruct Hctrl as [Hfr [Hdirect Hk]].
     unfold B.bounded_config, N.suspend_commit; cbn [R.cfg_control R.cfg_state B.bounded_control B.bounded_stack]; split.
@@ -1527,7 +1989,7 @@ Proof.
     exact (proj1 (B.code_child_supported (proj1 (proj2 (proj2 Hwf))))).
   - cbn; rewrite publish_rank; exact Hg.
   - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn;
-      rewrite requeue_rank, (B.write_rank H); exact Hg.
+      rewrite demand_rank, requeue_rank, (B.write_rank H); exact Hg.
   - exact Hg.
   - exact Hg.
   - exact Hg.
@@ -1554,7 +2016,9 @@ Lemma requeue_forward before after source target : B.forward_readers after ->
 Proof. unfold N.requeue_source; destruct N.cell_changed; auto. Qed.
 Lemma finish_forward before after fr target changed : B.forward_readers after ->
   B.forward_readers (N.finish_write before after fr target changed).
-Proof. intro Hread; unfold N.finish_write; destruct changed; apply requeue_forward; exact Hread. Qed.
+Proof.
+  intro Hread; unfold N.finish_write; apply demand_forward; destruct changed; apply requeue_forward; exact Hread.
+Qed.
 Lemma publication_forward targets st fr : B.forward_readers st -> B.forward_readers (N.publish targets st fr).
 Proof.
   revert st; induction targets as [|target rest IH]; intros st Hst; cbn -[R.write_side_contribution N.finish_write]; auto.
@@ -1569,7 +2033,7 @@ Proof.
   - eapply B.next_forward_readers with (before := B.configuration (N.clear_owner st owner) (R.StartEpisode owner k)); [exact Hread |reflexivity].
   - apply B.forward_readers_observe; exact Hread.
   - apply publication_forward; exact Hread.
-  - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; apply requeue_forward;
+  - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; apply demand_forward, requeue_forward;
       eapply B.forward_readers_write; eauto.
   - exact Hread.
   - exact Hread.
@@ -1586,15 +2050,26 @@ Qed.
 Lemma requeue_budget support before after source target owner phase :
   B.round_budget support (N.requeue_source before after source target) owner phase = B.round_budget support after owner phase.
 Proof. unfold N.requeue_source; destruct N.cell_changed; reflexivity. Qed.
+Lemma demand_write_budget support st fr target input next changed owner phase :
+  R.write_side_contribution st fr target input = (next,changed) ->
+  B.budget_le (B.round_budget support
+    (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) owner phase)
+    (B.round_budget support st owner phase).
+Proof.
+  intro Hw; eapply B.budget_le_trans; [apply demand_budget |].
+  rewrite requeue_budget; eapply B.budget_write; exact Hw.
+Qed.
 Lemma finish_budget support before after fr target changed owner phase :
-  B.round_budget support (N.finish_write before after fr target changed) owner phase = B.round_budget support after owner phase.
-Proof. unfold N.finish_write; destruct changed; apply requeue_budget. Qed.
+  B.budget_le (B.round_budget support (N.finish_write before after fr target changed) owner phase) (B.round_budget support after owner phase).
+Proof.
+  unfold N.finish_write; eapply B.budget_le_trans; [apply demand_budget |left; destruct changed; apply requeue_budget].
+Qed.
 Lemma publication_budget support targets st fr owner phase :
   B.budget_le (B.round_budget support (N.publish targets st fr) owner phase) (B.round_budget support st owner phase).
 Proof.
   revert st; induction targets as [|target rest IH]; intro st; cbn -[R.write_side_contribution N.finish_write]; [left; reflexivity |].
   destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
-  eapply B.budget_le_trans; [apply IH |rewrite finish_budget; eapply B.budget_write; exact Hw].
+  eapply B.budget_le_trans; [apply IH |eapply B.budget_le_trans; [apply finish_budget |eapply B.budget_write; exact Hw]].
 Qed.
 Lemma publication_budget_layout support targets st fr owner phase :
   B.round_budget support (R.publish_targets (N.publish targets st fr) fr) owner phase =
@@ -1631,7 +2106,7 @@ Proof.
   - left; apply B.budget_observe.
   - rewrite publication_budget_layout; apply publication_budget.
   - unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn -[N.requeue_source R.enqueue B.round_budget];
-      try rewrite B.budget_enqueue; rewrite requeue_budget; eapply B.budget_write; exact H.
+      try rewrite B.budget_enqueue; eapply demand_write_budget; exact H.
   - left; reflexivity.
   - left; reflexivity.
   - left; reflexivity.
@@ -1677,7 +2152,7 @@ Proof.
     + left; apply B.budget_observe.
     + rewrite publication_budget_layout; apply publication_budget.
     + unfold R.continue_dead; destruct changed; [destruct (_ && _)%bool |]; cbn -[N.requeue_source R.enqueue B.round_budget];
-        try rewrite B.budget_enqueue; rewrite requeue_budget; eapply B.budget_write; exact H.
+        try rewrite B.budget_enqueue; eapply demand_write_budget; exact H.
     + left; reflexivity.
     + left; reflexivity.
     + left; reflexivity.
@@ -1711,7 +2186,7 @@ Proof.
       destruct (IH st fr direct k Howner (reachable_advance Hreach Hstep)) as [final Htail].
       exists final; eapply steps_cons; eauto.
     + destruct (R.write_side_contribution st fr target D.bottom) as [next changed] eqn:Hw.
-      set (repaired := N.requeue_source st next (R.frame_owner fr) target).
+      set (repaired := N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target).
       assert (Hstep : step tf (B.configuration st (R.RunDead fr direct (target::rest) k))
         (R.continue_dead repaired fr direct target rest k changed)).
       { unfold step, N.next_config, N.next_repaired; cbn -[R.write_side_contribution]; rewrite Hcurrent, Hw; reflexivity. }
@@ -1830,14 +2305,27 @@ Proof.
   revert st; induction targets as [|target rest IH]; intros st Howner Htargets Heq; cbn -[R.write_side_contribution N.finish_write] in Heq |- *; [reflexivity |].
   inversion Htargets as [|head tail Hin Hrest]; subst.
   destruct (R.write_side_contribution st fr target _) as [next changed] eqn:Hw.
+  assert (Hfinish : B.round_budget support (N.finish_write st next fr target changed)
+    (R.frame_owner fr) (R.frame_phase fr) = B.round_budget support st (R.frame_owner fr) (R.frame_phase fr)).
+  { apply B.budget_le_antisym.
+    - eapply B.budget_le_trans; [apply finish_budget |eapply B.budget_write; exact Hw].
+    - rewrite <- Heq; apply publication_budget. }
   assert (Hfirst : B.round_budget support next (R.frame_owner fr) (R.frame_phase fr) =
     B.round_budget support st (R.frame_owner fr) (R.frame_phase fr)).
   { apply B.budget_le_antisym; [eapply B.budget_write; exact Hw |].
-    rewrite <- (finish_budget support st next fr target changed (R.frame_owner fr) (R.frame_phase fr)).
-    rewrite <- Heq; apply publication_budget. }
+    rewrite <- Hfinish; apply finish_budget. }
+  assert (Hnodemand : N.demand_target
+    (if changed then R.enqueue (N.requeue_source st next (R.frame_owner fr) target) target
+     else N.requeue_source st next (R.frame_owner fr) target) target =
+    (if changed then R.enqueue (N.requeue_source st next (R.frame_owner fr) target) target
+     else N.requeue_source st next (R.frame_owner fr) target)).
+  { eapply equal_demand_eliminate; [exact Hin | |exact Hfinish].
+    unfold N.requeue_source; destruct changed, N.cell_changed;
+      exact (proj1 (proj2 (proj2 (B.write_layout Hw)))). }
   assert (Haggregate : changed = false) by (eapply B.equal_write_unchanged; eauto).
   assert (Hcell : N.cell_changed st next (R.frame_owner fr) target = false) by (eapply equal_write_cell; eauto).
-  unfold N.finish_write, N.requeue_source in Heq |- *; rewrite Haggregate, Hcell in Heq |- *.
+  unfold N.finish_write in Heq |- *; rewrite Hnodemand in Heq |- *;
+    unfold N.requeue_source in Heq |- *; rewrite Haggregate, Hcell in Heq |- *.
   rewrite (IH next Howner Hrest ltac:(rewrite Hfirst; exact Heq)); eapply B.write_queue; exact Hw.
 Qed.
 Lemma below_not_pending st owner : B.queue_below st owner -> N.pending_above st owner = None.
@@ -1901,14 +2389,19 @@ Proof.
       rewrite <- publication_budget_layout; exact Heq.
   - cbn [B.configuration R.cfg_control] in Hquiet; subst owner.
     rewrite B.phase_dead in Hphase; injection Hphase as <-.
-    cbn [B.configuration R.cfg_state] in Heq; rewrite B.budget_continue_dead, requeue_budget in Heq.
-    change (B.owner_phase (R.cfg_control (R.continue_dead (N.requeue_source st next (R.frame_owner fr) target)
+    cbn [B.configuration R.cfg_state] in Heq; rewrite B.budget_continue_dead in Heq.
+    change (B.owner_phase (R.cfg_control (R.continue_dead (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target)
       fr direct target rest k changed)) (R.frame_owner fr) = Some next_phase) in Hnext.
     rewrite B.phase_continue_dead in Hnext; injection Hnext as <-.
     destruct Hwf as [Hs [Hfr [Htargets Hk]]]; inversion Htargets as [|head tail Htarget Hrest]; subst.
+    assert (Hdemand : N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target =
+      N.requeue_source st next (R.frame_owner fr) target).
+    { eapply equal_demand_eliminate; [exact (proj1 Htarget) | |exact Heq].
+      rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))). }
+    rewrite Hdemand, requeue_budget in Heq.
     assert (Hagg : changed = false) by (eapply B.equal_write_unchanged; [exact H |exact (proj1 (B.ref_owner Hfr)) |exact (proj1 Htarget) |exact Heq]).
     assert (Hcell : N.cell_changed st next (R.frame_owner fr) target = false) by (eapply equal_write_cell; [exact (proj1 Htarget) |exact H |exact Heq]).
-    subst changed; unfold R.continue_dead, N.requeue_source; rewrite Hcell; split;
+    subst changed; rewrite Hdemand; unfold R.continue_dead, N.requeue_source; rewrite Hcell; split;
       [eapply B.queue_below_write; eauto |reflexivity].
   - cbn [B.configuration R.cfg_control] in Hquiet; subst owner.
     rewrite (below_not_pending Hbelow) in H; discriminate.
@@ -2148,14 +2641,19 @@ Proof.
       rewrite <- publication_budget_layout; exact Heq.
   - cbn [B.configuration R.cfg_control] in Hquiet; subst owner.
     rewrite B.phase_dead in Hphase; injection Hphase as <-.
-    cbn [B.configuration R.cfg_state] in Heq; rewrite B.budget_continue_dead, requeue_budget in Heq.
-    change (B.owner_phase (R.cfg_control (R.continue_dead (N.requeue_source st next (R.frame_owner fr) target)
+    cbn [B.configuration R.cfg_state] in Heq; rewrite B.budget_continue_dead in Heq.
+    change (B.owner_phase (R.cfg_control (R.continue_dead (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target)
       fr direct target rest k changed)) (R.frame_owner fr) = Some next_phase) in Hnext.
     rewrite B.phase_continue_dead in Hnext; injection Hnext as <-.
     destruct Hwf as [Hs [Hfr [Htargets Hk]]]; inversion Htargets as [|head tail Htarget Hrest]; subst.
+    assert (Hdemand : N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target =
+      N.requeue_source st next (R.frame_owner fr) target).
+    { eapply equal_demand_eliminate; [exact (proj1 Htarget) | |exact Heq].
+      rewrite requeue_sigma; exact (proj1 (proj2 (proj2 (B.write_layout H)))). }
+    rewrite Hdemand, requeue_budget in Heq.
     assert (Hagg : changed = false) by (eapply B.equal_write_unchanged; [exact H |exact (proj1 (B.ref_owner Hfr)) |exact (proj1 Htarget) |exact Heq]).
     assert (Hcell : N.cell_changed st next (R.frame_owner fr) target = false) by (eapply equal_write_cell; [exact (proj1 Htarget) |exact H |exact Heq]).
-    subst changed; unfold R.continue_dead, N.requeue_source; rewrite Hcell; split;
+    subst changed; rewrite Hdemand; unfold R.continue_dead, N.requeue_source; rewrite Hcell; split;
       [change (~ In (R.frame_owner fr) (R.queue next)); rewrite (B.write_queue H); exact Hbelow |reflexivity].
   - cbn [B.configuration R.cfg_control] in Hquiet; subst owner; exfalso.
     apply Houtside; exists fr, direct, k; auto.

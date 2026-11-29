@@ -52,3 +52,5 @@ rocq/extraction/ExtractSimple.v
 rocq/extraction/GoblintControl.v
 
 rocq/solvers/slr/restarting/tests/SideDemand.v
+
+rocq/solvers/slr/narrowing_fixed_point/tests/SideDemand.v

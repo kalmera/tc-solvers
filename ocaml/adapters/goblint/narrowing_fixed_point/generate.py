@@ -170,7 +170,7 @@ end''' + source[b:]
 
       and write_side_contribution frame target input =''', '''        end
 
-      and write_side_contribution ?(live=false) frame target input =''')
+      and write_side_contribution frame target input =''')
     once('        VH.replace contributions source next_contribution;', '''        VH.replace contributions source next_contribution;
         let old_leq_next =
           old_contribution == next_contribution ||
@@ -185,9 +185,17 @@ end''' + source[b:]
           enqueue state source;''')
     once('          if S.Dom.leq old_contribution next_contribution then',
          '          if old_leq_next then')
-    once('''          if source_rank < target_rank
-             && not (VH.mem state.sigma target)''', '''          if not live && source_rank < target_rank
-             && not (VH.mem state.sigma target)''')
+    once('''        if aggregate_changed || not (VH.mem state.sigma target) then begin
+          if source_rank < target_rank
+             && not (VH.mem state.sigma target)
+          then
+            solve_episode target
+          else
+            enqueue state target
+        end''', '''        if aggregate_changed || not (VH.mem state.sigma target) then begin
+          materialize state target;
+          enqueue state target
+        end''')
     a = source.index('      and finish_evaluation frame =')
     b = source.index('      and spawn frame target =', a)
     source = source[:a] + '''      and finish_evaluation frame =
@@ -202,7 +210,7 @@ end''' + source[b:]
         List.iter (fun target ->
           let input = match frame.local_side with
             | Some values -> VH.find values target | None -> bottom in
-          write_side_contribution ~live:true frame target input)
+          write_side_contribution frame target input)
           frame.publication_targets;
         VH.replace last_order frame.owner frame.publication_targets;
         if Features.dead_side_elimination then begin
