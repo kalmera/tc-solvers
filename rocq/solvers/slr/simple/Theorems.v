@@ -23,7 +23,19 @@ Module Make
 
   Module Internal := Correctness.Make
     V D U S M Rk RankLaws RankFinite DL UL SL ML.
-  Module Sem := Internal.Sem.
+  Module Sem.
+    Include Internal.Sem.ConstraintSemantics.
+    Module R := Internal.R.
+    Module ConstraintSyntax := R.ConstraintSystem.
+    Definition step := Internal.Sem.step.
+    Definition steps := Internal.Sem.steps.
+    Definition StepsRefl := Internal.Sem.StepsRefl.
+    Definition StepsStep := Internal.Sem.StepsStep.
+    Definition quiescent := Internal.Sem.quiescent.
+    Definition terminal_config := Internal.Sem.terminal_config.
+    Definition terminates_to := Internal.Sem.terminates_to.
+    Definition rhs_observes_spawns_supported := Internal.Sem.rhs_observes_spawns_supported.
+  End Sem.
   Module R := Internal.R.
 
   Module PartialSpec := Internal.PartialSpec.

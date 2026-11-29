@@ -18,7 +18,10 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
 Module L := LeastSolutionProof.Make V D U S M Rk RL RF DL UL UBL SL ML.
 Module R := L.R.
 Module Sem.
-  Include L.Sem.
+  Include L.Total.Sem.ConstraintSemantics.
+  Definition step := L.Total.Sem.step.
+  Definition steps := L.Total.Sem.steps.
+  Definition terminal_config := L.Total.Sem.terminal_config.
 End Sem.
 Module Bounds.
   Include PartialBounds.Make V D R.ConstraintSystem L.Total.Sem.ConstraintSemantics DL.
@@ -241,7 +244,7 @@ Theorem numeric_control_step tf roots upper before after :
 Proof.
   intros Hmonotone Hpost Hdomain Hstate_below Hcontrol_below Hstep.
   destruct before as [st control].
-  unfold Sem.step in Hstep; cbn in Hstep.
+  unfold Sem.step, L.Total.Sem.step in Hstep; cbn in Hstep.
     destruct control; cbn in Hstep;
       repeat match type of Hstep with
       | context [match ?subject with _ => _ end] =>
@@ -404,7 +407,7 @@ Qed.
 Theorem state_domain_step tf upper before after : state_domain upper (R.cfg_state before) ->
   control_safe upper (R.cfg_control before) -> Sem.step tf before after -> state_domain upper (R.cfg_state after).
 Proof.
-  intros Hdomain Hcontrol Hstep; destruct before as [st control]; unfold Sem.step in Hstep; cbn in Hstep.
+  intros Hdomain Hcontrol Hstep; destruct before as [st control]; unfold Sem.step, L.Total.Sem.step in Hstep; cbn in Hstep.
   destruct control; cbn in Hstep;
     repeat match type of Hstep with
     | context [match ?subject with _ => _ end] => destruct subject eqn:?Hcase
@@ -483,7 +486,7 @@ Proof.
   destruct (sigma_domain (comparison_domain Hinv) Hlookup) as [candidate Hcandidate].
   exists candidate; split; [exact Hcandidate |].
   pose proof (L.state_sigma_below (comparison_numeric Hinv) owner) as Hvalue.
-  cbn [Sem.terminal_config R.cfg_state] in Hvalue.
+  cbn [Sem.terminal_config L.Total.Sem.terminal_config R.cfg_state] in Hvalue.
   rewrite (upper_lookup Hcandidate) in Hvalue.
   unfold R.sigma_value in Hvalue; rewrite Hlookup in Hvalue; exact Hvalue.
 Qed.

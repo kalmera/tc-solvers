@@ -55,7 +55,7 @@ Module Simple.
     - intros target value Hin. contradiction.
   Qed.
   Example numeric_replay_omits_spawn :
-    Sem.rhs_eval root_only (tf 0) E.D.One [] [].
+    TcSolvers.solvers.slr.simple.Theorems.Instances.Correct.replay root_only (tf 0) E.D.One [] [].
   Proof. constructor. constructor. Qed.
   Example numeric_bounds_hold_without_spawn :
     E.D.leq E.D.One (R.sigma_value root_only 0) = true.

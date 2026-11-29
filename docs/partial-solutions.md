@@ -49,6 +49,11 @@ semantic module as a parameter, sharing the same observation and replay
 relations. All three expose it as `Spec`; the old numerical state contracts
 are available under `LegacySpec`. `successful_values_correct` states post-solution correctness
 directly for the partial valuation returned by the executable store wrapper.
+Default public `Sem` views no longer copy the older numerical
+`correct_final_state` or bottom-defaulting `state_valuation` helpers. State
+contracts are read through `Spec` or its included definitions; `Sem` supplies
+the shared observation vocabulary. Narrowing Fixed Point's execution aliases
+use its batched machine.
 
 ## Public theorem hypotheses
 

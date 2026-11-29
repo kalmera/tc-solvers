@@ -17,26 +17,14 @@ Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     Arguments support _ _ _ : clear implicits.
     Module R := Internal.R.
     Module ConstraintSyntax := Internal.B.Syntax.
-    Definition step := Internal.B.step.
-    Definition steps := Internal.B.steps.
-    Definition StepsRefl := Internal.B.steps_refl.
-    Definition StepsStep := Internal.B.steps_cons.
+    Definition step := Internal.step.
+    Definition steps := Internal.steps.
+    Definition StepsRefl := Internal.steps_refl.
+    Definition StepsStep := Internal.steps_cons.
     Definition quiescent (st : R.state) := R.queue_peek (R.queue st) = None.
     Definition terminal_config := Internal.B.terminal.
     Definition terminates_to tf roots final :=
       steps tf (R.initial_config roots) (terminal_config final) /\ quiescent final.
-    Definition solved := Internal.Spec.solved.
-    Definition state_valuation (st : R.state) : valuation := R.sigma_value st.
-    Definition rhs_eval := Internal.Spec.replay.
-    Definition side_effects_below (st : R.state) (effects : list (V.t * D.t)) :=
-      forall target value, In (target,value) effects -> D.leq value (R.sigma_value st target) = true.
-    Definition rhs_post_solution (st : R.state) owner (body : R.ConstraintSystem.rhs) :=
-      forall direct reads effects, rhs_eval st body direct reads effects ->
-        D.leq direct (R.sigma_value st owner) = true /\ side_effects_below st effects.
-    Definition correct_final_state tf roots final := forall owner, In owner roots ->
-      solved final owner /\ rhs_post_solution final owner (tf owner).
-    Definition totally_correct_on tf roots := exists fuel final,
-      R.solve_fuel fuel tf roots = Some final /\ correct_final_state tf roots final.
     Definition rhs_observes_spawns_supported := Internal.B.supported_spawns.
     Definition observes_at_deterministic := Internal.B.observation_unique.
   End Sem.

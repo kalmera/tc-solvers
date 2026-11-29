@@ -15,6 +15,13 @@ runs are least under operational monotonicity and upper-bound-preserving
 updates, without finite support or source strictness. Total leastness adds
 observation-based finite support for termination.
 
+The default `Sem` views contain the shared observation semantics and execution
+relations. State contracts live in `Spec`: `state_valuation` is the actual
+partial lookup and `correct_final_state` is the shared existential
+post-solution. The old numerical contracts are exposed through `LegacySpec`
+and the explicit legacy leastness functors. Narrowing Fixed Point's public
+execution relations refer to its batched machine.
+
 The Rocq namespace is `TcSolvers`. Each SLR solver has its algorithm and public
 `Theorems.v` in `rocq/solvers/slr/<solver>/`; internal proofs and constructive
 example systems remain beside it. Shared concrete instances live in
@@ -68,15 +75,14 @@ Its `successful_run_fixed` additionally requires `recompute_controlled = true`;
 the fixedness equation joins each owner's replayed direct result with the
 stored incoming side contributions.
 
-The shared statement vocabulary is defined in `common/SolverSpecifications.v`.
-`correct_final_state` requires every root to be materialized and every
-materialized unknown to satisfy `owner_post_solution`. Each constraint has a
-replay, satisfies its direct and side-contribution bounds, and has every spawn
-at the final valuation materialized. This covers spawned descendants as well
-as the roots. `common/ConstraintSemantics.v` likewise requires `post_solution_on`
-to include every observed spawn in its covered set.
-It supplies solvedness, replay, final-state correctness, operational monotonicity,
-absence of side effects, and narrowing fixedness parameterized by its input.
+`common/ConstraintSemantics.v` defines the shared existential `post_solution`:
+roots are defined, and each defined owner has a valid observation with bounded
+direct result, defined and bounded side targets, and defined spawns.
+`common/SolverSpecifications.v` applies this contract to the actual stored
+partial valuation as `correct_final_state`. It also supplies solvedness,
+replay, operational monotonicity, absence of side effects, and narrowing
+fixedness parameterized by its input. The fixed-support `post_solution_on`
+contract is retained for the explicit legacy theorems.
 The theorem files include these definitions and state the main results;
 Restarting's internal observation conversion stays in its fixedness proof.
 Common domain, collection, update, and finite-support laws are also in `rocq/common/`.
@@ -87,10 +93,11 @@ For example:
 From TcSolvers Require Import solvers.slr.simple.Theorems.
 ```
 
-Termination uses finite support and update-change credits. Leastness additionally
-requires operational monotonicity, source strictness outside the roots, and
-upper-bound-preserving updates, instantiated by finite-height join iteration.
-The Narrowing Fixed Point result additionally assumes operational monotonicity,
+Termination uses finite support and update-change credits. Leastness requires
+operational monotonicity and upper-bound-preserving updates, instantiated by
+join iteration with a constructive finite-height witness. Its comparison
+candidate may have a larger or infinite domain. The Narrowing Fixed Point
+precision result additionally assumes operational monotonicity,
 direct-widening upper bounds, narrowing bounds, and `WIDEN_STABILITY`: if
 `input` is below `old`, then `widen old input` is equivalent to `old`.
 
