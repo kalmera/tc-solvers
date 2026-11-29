@@ -2,7 +2,7 @@ From Stdlib Require Import List.
 From TcSolvers Require Export common.Assumptions common.BoxUpdate common.FiniteHeight
   common.instances.Chain
   solvers.slr.common.DiscoveryOrderLaws
-  solvers.slr.restarting.Proofs.
+  solvers.slr.restarting.Proofs solvers.slr.restarting.PartialLeastness.
 Set Implicit Arguments.
 
 (** Public correctness, leastness, and ordinary-system precision results.
@@ -88,7 +88,7 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Qed.
 End Make.
 
-Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
+Module LegacyLeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V) (Rk : DISCOVERY_ORDER V)
   (Features : Restarting.FEATURES)
   (RankLaws : STABLE_DISCOVERY_ORDER_LAWS V Rk)
@@ -136,7 +136,10 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Proof.
     intros tf roots finite; exact (@Internal.total_least_solution tf roots finite UBL.update_preserves_upper_bound).
   Qed.
-End LeastSolutionMake.
+End LegacyLeastSolutionMake.
+
+(** Strong leastness compares arbitrary partial valuation domains. *)
+Module LeastSolutionMake := PartialLeastness.Make.
 
 Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
   Module U := OneBoxUpdate V D WN.

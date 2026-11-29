@@ -6,7 +6,7 @@ From TcSolvers Require Import common.instances.Chain
     recomputation policies. *)
 Import ListNotations.
 Module E := Chain.
-Module P := Theorems.Instances.Least.Internal.
+Module P := Theorems.Instances.Least.B.
 
 (** Assumption reports for the main public results cover their dependencies. *)
 Print Assumptions Theorems.Instances.Correct.total_correct.

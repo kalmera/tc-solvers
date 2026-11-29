@@ -31,6 +31,7 @@ rocq/solvers/slr/simple/tests/PartialLeastness.v
 
 rocq/solvers/slr/restarting/NarrowingStabilityCounterexample.v
 rocq/solvers/slr/restarting/Proofs.v
+rocq/solvers/slr/restarting/PartialLeastness.v
 rocq/solvers/slr/restarting/Restarting.v
 rocq/solvers/slr/restarting/Theorems.v
 rocq/solvers/slr/restarting/tests/OrdinaryFixedPoint.v
@@ -54,5 +55,6 @@ rocq/extraction/ExtractSimple.v
 rocq/extraction/GoblintControl.v
 
 rocq/solvers/slr/restarting/tests/SideDemand.v
+rocq/solvers/slr/restarting/tests/PartialLeastness.v
 
 rocq/solvers/slr/narrowing_fixed_point/tests/SideDemand.v

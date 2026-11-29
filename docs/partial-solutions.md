@@ -9,8 +9,8 @@ All three solvers now demand every side target, including bottom contributions. 
 successful-run and total-correctness results use the shared partial post-solution
 contract; public termination and fuel existence use observation-based finite
 support. The precision interfaces also use the shared partial correctness contract.
-Simple now has checked strong cross-domain leastness. Restarting and
-Narrowing Fixed Point still await that proof. The old fixed-support,
+Simple and Restarting now have checked strong cross-domain leastness.
+Narrowing Fixed Point still awaits that proof. The old fixed-support,
 source-strictness results remain explicitly legacy.
 
 ## Reading the shared definitions
@@ -130,7 +130,7 @@ side-target liveness; dependency and value monotonicity preserve this through
 a narrowing wave. Historical publication targets remain live during cleanup.
 No new public precision premise is needed.
 
-Simple's `LeastSolutionMake` now exposes `successful_run_below`,
+Simple's and Restarting's `LeastSolutionMake` now expose `successful_run_below`,
 `successful_run_least`, `successful_values_least`, and `total_least_solution`.
 The comparison candidate is an arbitrary function `V -> option D`, including
 larger and infinite domains. Successful-run comparison and leastness require
@@ -148,11 +148,12 @@ internal numerical bounds; no constraint of an excluded owner is evaluated or
 assumed satisfied. The legacy numerical primitive lemmas are reused, without
 using the old fixed-support or source-strictness comparison theorems.
 
-The old Simple public theorem is retained as `LegacyLeastSolutionMake`.
+The old Simple and Restarting public theorems are retained as
+`LegacyLeastSolutionMake`.
 The strong public functor is exported directly from its proof module, as in
 the Narrowing Fixed Point precision interface, to avoid a Rocq module-wrapper
 substitution anomaly. The remaining migration work adapts the domain
-comparison to Restarting and Narrowing Fixed Point.
+comparison to Narrowing Fixed Point.
 The four Restarting registrations still disable controlled-owner recomputation;
 Narrowing Fixed Point still enables it.
 
@@ -212,3 +213,10 @@ reads, a bottom side demand, and a spawn. Its solver result excludes owners
 with non-bottom direct results and side effects. A checked candidate defines
 every natural number, and the proof explicitly refutes the legacy
 source-strictness premise while establishing strong leastness.
+
+Restarting strong leastness uses the existing predicate-parameterized reference
+invariants with the candidate domain as their predicate. Frames, queued
+owners, stored maps, and residual code remain inside that domain. The new
+comparison works for all feature settings. Its matching regression also uses
+an infinite-domain candidate and refutes source-strictness. Public proof
+builds, regressions, and independent theorem-library checking pass.

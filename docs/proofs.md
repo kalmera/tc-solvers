@@ -8,9 +8,10 @@ termination and fuel existence. The precision interfaces use the same partial
 contract. The main facades expose `Spec`, `PartialSpec`, and the explicit
 `LegacySpec` view. They expose fuel stability for states and returned stores,
 and `successful_values_correct` directly for returned partial valuations.
-Simple's `LeastSolutionMake` proves strong leastness across arbitrary partial
-post-solution domains; the old result is `LegacyLeastSolutionMake`. Restarting
-and Narrowing Fixed Point leastness still use the legacy fixed-support contract.
+Simple and Restarting's `LeastSolutionMake` prove strong leastness across
+arbitrary partial post-solution domains; their old results are retained in
+`LegacyLeastSolutionMake`. Narrowing Fixed Point leastness still uses the
+legacy fixed-support contract.
 
 The Rocq namespace is `TcSolvers`. Each SLR solver has its algorithm and public
 `Theorems.v` in `rocq/solvers/slr/<solver>/`; internal proofs and constructive
