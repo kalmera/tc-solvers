@@ -42,6 +42,7 @@ rocq/solvers/slr/narrowing_fixed_point/Foundation.v
 rocq/solvers/slr/narrowing_fixed_point/NarrowingFixedPoint.v
 rocq/solvers/slr/narrowing_fixed_point/Precision.v
 rocq/solvers/slr/narrowing_fixed_point/Proofs.v
+rocq/solvers/slr/narrowing_fixed_point/PartialLeastness.v
 rocq/solvers/slr/narrowing_fixed_point/Theorems.v
 rocq/solvers/slr/narrowing_fixed_point/tests/Chain.v
 rocq/solvers/slr/narrowing_fixed_point/tests/Instances.v
@@ -58,3 +59,4 @@ rocq/solvers/slr/restarting/tests/SideDemand.v
 rocq/solvers/slr/restarting/tests/PartialLeastness.v
 
 rocq/solvers/slr/narrowing_fixed_point/tests/SideDemand.v
+rocq/solvers/slr/narrowing_fixed_point/tests/PartialLeastness.v

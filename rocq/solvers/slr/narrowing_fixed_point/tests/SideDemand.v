@@ -24,9 +24,9 @@ Example demanded_target_rhs_values :
   E.M.lookup (R.sigma final) 1 = Some E.D.One /\
   E.M.lookup (R.sigma final) 2 = Some E.D.Two.
 Proof. vm_compute. repeat split; reflexivity. Qed.
-Example returned_partial_post_solution : Theorems.Instances.Least.Internal.B.PartialSpec.correct_final_state tf [0] final.
-Proof. exact (@Theorems.Instances.Least.Internal.successful_run_partial_correct 100 tf [0] final successful). Qed.
-Print Assumptions Theorems.Instances.Least.Internal.successful_run_partial_correct.
+Example returned_partial_post_solution : Theorems.Instances.Least.P.B.PartialSpec.correct_final_state tf [0] final.
+Proof. exact (@Theorems.Instances.Least.P.successful_run_partial_correct 100 tf [0] final successful). Qed.
+Print Assumptions Theorems.Instances.Least.P.successful_run_partial_correct.
 
 
 Print Assumptions Theorems.Instances.FixedCells.successful_run_fixedpoint.
@@ -48,5 +48,5 @@ Example bottom_owner_emits_nonbottom_effect :
   E.M.lookup (R.sigma effect_final) 1 = Some E.D.Bot /\
   E.M.lookup (R.sigma effect_final) 2 = Some E.D.Two.
 Proof. vm_compute. repeat split; reflexivity. Qed.
-Example effect_result_partial_post_solution : Theorems.Instances.Least.Internal.B.PartialSpec.correct_final_state effect_tf [0] effect_final.
-Proof. exact (@Theorems.Instances.Least.Internal.successful_run_partial_correct 150 effect_tf [0] effect_final effect_successful). Qed.
+Example effect_result_partial_post_solution : Theorems.Instances.Least.P.B.PartialSpec.correct_final_state effect_tf [0] effect_final.
+Proof. exact (@Theorems.Instances.Least.P.successful_run_partial_correct 150 effect_tf [0] effect_final effect_successful). Qed.

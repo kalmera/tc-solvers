@@ -265,7 +265,7 @@ Module Narrowing.
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.Internal.successful_run_partial_correct
+    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.P.successful_run_partial_correct
       100 tf [0] final successful).
   Qed.
 End Narrowing.

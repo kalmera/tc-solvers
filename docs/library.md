@@ -103,8 +103,11 @@ use the same interface; no particular policy is selected implicitly.
 
 Domain equivalence is mutual `leq`. Clients must satisfy the domain, update,
 finite-support, and transfer laws in the corresponding Rocq theorem. Join
-leastness additionally requires finite height, operational monotonicity, and
-source strictness outside roots. The proved narrowing-fixed-point instance uses
+leastness additionally requires operational monotonicity. Its termination
+instance uses a supplied equivalence-invariant natural-valued height measure
+that decreases on strict ascents. Leastness compares arbitrary partial
+post-solutions and does not require source strictness outside roots.
+The proved narrowing-fixed-point instance uses
 the zero-copy box, direct-widening upper bounds, and covered-input stability:
 `leq input old` implies that `widen old input` is equivalent to `old`.
 Changed controlled owners are evaluated again with the returned phase because

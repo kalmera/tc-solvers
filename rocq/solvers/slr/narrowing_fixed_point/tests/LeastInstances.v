@@ -4,7 +4,7 @@ From TcSolvers Require Import common.FiniteHeight common.instances.Chain
 Import ListNotations.
 
 (** Concrete finite-height client; the three queued side targets exercise the
-    batched drain while all unrequested owners remain source-strict. *)
+    batched drain under the partial-solution contract. *)
 Module BatchedJoinLeast.
  Module E := Chain.
  Module U := JoinUpdate E.V E.D.
@@ -37,9 +37,9 @@ Module BatchedJoinLeast.
   repeat match goal with H : Sem.rhs_observes _ _ |- _ => inversion H;subst;clear H end;
   reflexivity.
  Qed.
- Lemma monotone : Sem.system_monotone_on tf [0;1;2;3].
+ Lemma monotone : Solver.monotonic_system tf.
  Proof.
-  constructor;intros owner Hin lower upper Hl Hu Hreads;
+  intro owner;split;intros lower upper Hl Hu Hreads;
   pose proof (@observations owner lower upper Hl Hu) as Heq;subst upper.
   - intros x Hx;exact Hx.
   - constructor;cbn.
@@ -47,14 +47,7 @@ Module BatchedJoinLeast.
     + intros target value Hin'. exists value. split;[exact Hin' |apply E.DL.leq_refl].
     + intros x Hx;exact Hx.
  Qed.
- Lemma strict : Solver.source_strict_on tf [0;1;2;3] [0].
- Proof.
-  intros owner Hin Hnonroot values result Hobs Hbottom.
-  unfold tf in Hobs. destruct (E.V.eq_dec owner 0) as [->|Hne];
-  [exfalso;apply Hnonroot;now left |].
-  destruct Hobs as [Hobs Hreads]. inversion Hobs;subst. cbn.
-  split;[reflexivity |intros target value H;contradiction].
- Qed.
  Definition total_least_solution := @Solver.total_least_solution.
- Definition least_result := @Solver.total_least_solution tf [0] finite strict monotone.
+ Definition least_result := @Solver.total_least_solution tf [0]
+   (Sem.finite_system_observation_support finite) monotone.
 End BatchedJoinLeast.

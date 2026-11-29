@@ -9,8 +9,7 @@ All three solvers now demand every side target, including bottom contributions. 
 successful-run and total-correctness results use the shared partial post-solution
 contract; public termination and fuel existence use observation-based finite
 support. The precision interfaces also use the shared partial correctness contract.
-Simple and Restarting now have checked strong cross-domain leastness.
-Narrowing Fixed Point still awaits that proof. The old fixed-support,
+All three also have checked strong cross-domain leastness. The old fixed-support,
 source-strictness results remain explicitly legacy.
 
 ## Reading the shared definitions
@@ -51,7 +50,37 @@ relations. All three expose it as `Spec`; the old numerical state contracts
 are available under `LegacySpec`. `successful_values_correct` states post-solution correctness
 directly for the partial valuation returned by the executable store wrapper.
 
-## Checked semantic results
+## Public theorem hypotheses
+
+The correctness functors take `DOMAIN_LAWS`, `UPDATE_LAWS`, collection laws,
+and, for Simple and Restarting, stable finite discovery-order laws. Narrowing
+Fixed Point supplies its first-discovery order internally. `UPDATE_LAWS`
+includes soundness, same-phase extensionality, returned-phase stutter closure,
+and equivalence-invariant natural-valued update credit. These laws are module
+parameters, in addition to the explicit premises below.
+
+| Public result | Additional premises | Conclusion |
+| --- | --- | --- |
+| `semantic_termination` | `finite_support T I` | A terminal execution exists |
+| `sufficient_fuel` | `finite_support T I` | Some fuel returns a final state |
+| `successful_run_correct` | Successful execution | Its actual stored partial valuation is a post-solution |
+| `successful_values_correct` | Successful store-returning execution | The returned partial valuation is a post-solution |
+| `total_correct` | `finite_support T I` | Successful execution and partial post-solution |
+| `successful_run_below` | Operational monotonicity, candidate post-solution, successful execution | Domain inclusion and ordered values below the candidate |
+| `successful_run_least` / `successful_values_least` | Operational monotonicity, successful execution | Least partial post-solution |
+| `total_least_solution` | Operational monotonicity, `finite_support T I` | Successful execution and least partial post-solution |
+
+The three leastness functors additionally take
+`UPPER_BOUND_UPDATE_LAWS`: if old value and input are below a bound, the updated
+value is below it. `JoinUpdateUpperBoundLaws` discharges this for joins using
+the domain laws. `JoinUpdateLaws` supplies the standing update laws using the
+explicit `FINITE_HEIGHT_LAWS` witness. The candidate in `successful_run_below`
+is quantified over all functions `V -> option D`.
+
+Fuel stability is also available directly on the machines, without module-law
+premises: success at `n` gives the identical state or store at `n + m`.
+
+## Checked semantic lemmas
 
 * `valid_observation_unique` proves exact uniqueness whenever valid observations
   exist. It does not assert existence for an arbitrary partial valuation.
@@ -75,8 +104,8 @@ results and side contributions, and every referenced read, side, or spawn target
 is defined in the candidate. It uses the stronger dependency-monotonicity premise
 over every pair of read events at common targets, followed by value monotonicity.
 It assumes neither a finite candidate domain, finite support, source strictness,
-nor constraints on excluded owners. Connecting this result to each machine's
-reachable configurations remains to be done.
+nor constraints on excluded owners. Each machine's new comparison invariant
+connects this result to all reachable configurations.
 
 The existing constructive finite-height update laws are retained. Join updates
 use the supplied equivalence-invariant natural-valued height measure. Stutter
@@ -130,7 +159,7 @@ side-target liveness; dependency and value monotonicity preserve this through
 a narrowing wave. Historical publication targets remain live during cleanup.
 No new public precision premise is needed.
 
-Simple's and Restarting's `LeastSolutionMake` now expose `successful_run_below`,
+All three `LeastSolutionMake` functors now expose `successful_run_below`,
 `successful_run_least`, `successful_values_least`, and `total_least_solution`.
 The comparison candidate is an arbitrary function `V -> option D`, including
 larger and infinite domains. Successful-run comparison and leastness require
@@ -148,12 +177,16 @@ internal numerical bounds; no constraint of an excluded owner is evaluated or
 assumed satisfied. The legacy numerical primitive lemmas are reused, without
 using the old fixed-support or source-strictness comparison theorems.
 
-The old Simple and Restarting public theorems are retained as
+The old public theorems for all three solvers are retained as
 `LegacyLeastSolutionMake`.
 The strong public functor is exported directly from its proof module, as in
 the Narrowing Fixed Point precision interface, to avoid a Rocq module-wrapper
-substitution anomaly. The remaining migration work adapts the domain
-comparison to Narrowing Fixed Point.
+substitution anomaly. Narrowing Fixed Point places its core comparison helpers
+in the existing `Foundation.Make.PartialOrder` module so its batched execution
+and comparison proofs share the exact machine instance. Its new
+`PartialLeastness.v` handles batched publication, side removal, suspended
+commits, and fresh retries; each preserves both domain inclusion and value
+bounds. These results cover all feature settings.
 The four Restarting registrations still disable controlled-owner recomputation;
 Narrowing Fixed Point still enables it.
 
@@ -220,3 +253,8 @@ owners, stored maps, and residual code remain inside that domain. The new
 comparison works for all feature settings. Its matching regression also uses
 an infinite-domain candidate and refutes source-strictness. Public proof
 builds, regressions, and independent theorem-library checking pass.
+
+Narrowing Fixed Point has the same strong-leastness regression, including an
+infinite candidate domain and excluded owners that violate source strictness.
+Its existing batched join-update client now uses the shared partial contract
+and the stronger public theorem.

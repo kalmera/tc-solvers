@@ -2,6 +2,7 @@ From Stdlib Require Import List.
 From TcSolvers Require Export common.Assumptions common.BoxUpdate common.FiniteHeight
   common.instances.Chain
   solvers.slr.narrowing_fixed_point.Proofs
+  solvers.slr.narrowing_fixed_point.PartialLeastness
   solvers.slr.narrowing_fixed_point.Precision.
 Set Implicit Arguments.
 
@@ -86,7 +87,7 @@ End Correctness.
 (** Expose precision results directly to share their machine instance. *)
 Module Make := Precision.Make.
 
-Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
+Module LegacyLeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V) (Features : Base.FEATURES)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
@@ -132,7 +133,10 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Proof.
     intros tf roots finite; exact (@Internal.total_least_solution tf roots finite UBL.update_preserves_upper_bound).
   Qed.
-End LeastSolutionMake.
+End LegacyLeastSolutionMake.
+
+(** Strong leastness for arbitrary candidate partial valuations. *)
+Module LeastSolutionMake := PartialLeastness.Make.
 
 (** Concrete public instances, retained for existing clients. *)
 Module Instances.

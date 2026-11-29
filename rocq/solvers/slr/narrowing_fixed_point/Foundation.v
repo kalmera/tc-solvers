@@ -1,5 +1,5 @@
 From Stdlib Require Import List Bool Lia Arith.PeanoNat Sorting.Permutation Sorting.Sorted Arith.Wf_nat Relations.Relation_Operators Wellfounded.Inverse_Image Wellfounded.Lexicographic_Product.
-From TcSolvers Require Import common.Assumptions common.ConstraintSemantics
+From TcSolvers Require Import common.Assumptions common.ConstraintSemantics common.PartialBounds common.FiniteHeight
   common.SolverSpecifications common.SourceStrictness
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.narrowing_fixed_point.Base.
@@ -429,6 +429,12 @@ Proof.
 Qed.
 Lemma references_promote P st x : references P st -> P x -> references P (R.promote_controlled st x).
 Proof. intros H Hx; apply references_controlled; auto; apply set_add; auto using refs_controlled. Qed.
+Lemma references_enqueue P st x : references P st -> P x -> references P (R.enqueue st x).
+Proof.
+  intros H Hx; apply references_queue; auto; apply Forall_forall; intros y Hy;
+    apply insert_members in Hy; destruct Hy as [->|Hy]; auto.
+  eapply Forall_forall; [exact (refs_queue H) |exact Hy].
+Qed.
 Lemma references_enqueue_all P st xs : references P st -> Forall P xs -> references P (R.enqueue_all st xs).
 Proof.
   intros H Hxs; pose proof (refs_queue H) as Hq; rewrite Forall_forall in Hxs, Hq.
@@ -612,6 +618,13 @@ Proof.
       |apply set_elements; apply lookup_set_ok; exact (refs_readers Hst)].
 Qed.
 
+Lemma references_requeue P before after owner : references P after -> P owner ->
+  references P (R.requeue_changed_controlled_owner before after owner).
+Proof.
+  intros H Howner; apply references_queue; auto; apply Forall_forall; intros y Hy;
+    apply requeue_members in Hy; destruct Hy as [->|Hy]; auto.
+  eapply Forall_forall; [exact (refs_queue H) |exact Hy].
+Qed.
 Fixpoint stack_refs (P Code : V.t -> Prop) k : Prop :=
   match k with
   | R.KLoop => True
@@ -4221,4 +4234,370 @@ Proof.
           [change (~ In (R.frame_owner fr) (R.queue next)); rewrite (write_queue Hwrite); exact Hbelow |reflexivity].
   - subst owner; exfalso; exact (Houtside fr direct k eq_refl eq_refl).
 Qed.
+(** Comparison helpers share this exact core instance with the batched
+    execution proofs. The additional law is used only for value leastness. *)
+Module PartialOrder (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
+Module Bounds.
+  Include PartialBounds.Make V D R.ConstraintSystem Sem DL.
+End Bounds.
+Module Spec := PartialSpec.
+Include Spec.
+Definition upper_value := Sem.default_value.
+Definition safe_rhs upper owner body := exists value,
+  upper owner = Some value /\ Bounds.bounded_rhs upper value body.
+
+Lemma upper_lookup upper x value : upper x = Some value -> upper_value upper x = value.
+Proof. intro H; unfold upper_value, Sem.default_value, Sem.Observation.default_value; now rewrite H. Qed.
+Arguments upper_lookup {upper x value} _.
+Lemma safe_owner upper owner body : safe_rhs upper owner body -> Sem.defined upper owner.
+Proof. intros [value [H _]]; exists value; exact H. Qed.
+Lemma safe_ret upper owner direct : safe_rhs upper owner (R.ConstraintSystem.Ret direct) ->
+  D.leq direct (upper_value upper owner) = true.
+Proof. intros [value [Hlookup Hcode]]; rewrite (upper_lookup Hlookup); inversion Hcode; assumption. Qed.
+Lemma safe_get upper owner target next : safe_rhs upper owner (R.ConstraintSystem.Get target next) ->
+  Sem.defined upper target /\ forall value, D.leq value (upper_value upper target) = true -> safe_rhs upper owner (next value).
+Proof.
+  intros [owner_value [Howner Hcode]];
+    inversion Hcode as [|y k candidate Htarget Hnext| |]; subst.
+  split; [exists candidate; exact Htarget |].
+  intros value Hvalue; exists owner_value; split; [exact Howner |].
+  apply Hnext; now rewrite <- (upper_lookup Htarget).
+Qed.
+Lemma safe_side upper owner target raw next : safe_rhs upper owner (R.ConstraintSystem.Side target raw next) ->
+  Sem.defined upper target /\ D.leq raw (upper_value upper target) = true /\ safe_rhs upper owner next.
+Proof.
+  intros [owner_value [Howner Hcode]];
+    inversion Hcode as [| |y v k candidate Htarget Hraw Hnext|]; subst.
+  split; [exists candidate; exact Htarget |].
+  split; [now rewrite (upper_lookup Htarget) |exists owner_value; auto].
+Qed.
+Lemma safe_spawn upper owner target next : safe_rhs upper owner (R.ConstraintSystem.Spawn target next) ->
+  Sem.defined upper target /\ safe_rhs upper owner next.
+Proof. intros [owner_value [Howner Hcode]]; inversion Hcode; subst; split; [assumption |eexists; eauto]. Qed.
+Lemma initial_safe tf roots upper owner : PartialSpec.monotonic_system tf ->
+  Sem.post_solution tf roots upper -> Sem.defined upper owner -> safe_rhs upper owner (tf owner).
+Proof.
+  intros Hmono Hpost [value Hlookup]; exists value; split; [exact Hlookup |].
+  eapply Bounds.post_solution_code; [exact Hpost |exact Hlookup |exact (proj1 (Hmono owner)) |exact (proj2 (Hmono owner))].
+Qed.
+
+
+Lemma safe_numeric upper owner body : safe_rhs upper owner body -> bounded_rhs (upper_value upper) owner body.
+Proof.
+  intros [owner_value [Howner Hcode]]; induction Hcode.
+  - constructor; now rewrite (upper_lookup Howner).
+  - constructor; intros value Hvalue; apply H1; now rewrite <- (upper_lookup H).
+  - constructor; [now rewrite (upper_lookup H) |exact IHHcode].
+  - constructor; exact IHHcode.
+Qed.
+
+Definition code_ready upper (ctrl : R.control) tf :=
+  match ctrl with
+  | R.StartEpisode owner _ => bounded_rhs upper owner (tf owner)
+  | R.RunDrain fr _ => bounded_rhs upper (R.frame_owner fr) (tf (R.frame_owner fr))
+  | _ => True
+  end.
+Local Definition bound_write := bound_write UBL.update_preserves_upper_bound.
+Local Definition bound_commit := bound_commit UBL.update_preserves_upper_bound.
+Arguments bound_write {upper st fr target input next changed} _ _ _.
+Arguments bound_commit {upper st fr direct next next_fr} _ _ _.
+Theorem numeric_step tf upper before after : code_ready upper (R.cfg_control before) tf ->
+  bounded_config upper before -> step tf before after -> bounded_config upper after.
+Proof.
+  intros Htf [Hst Hctrl] Hstep.
+  destruct before as [st ctrl]; destruct ctrl as
+    [|roots|roots|owner k|fr body k|fr direct pending k|fr direct k|fr k|k];
+    unfold step, R.next_config in Hstep;
+    cbn [R.cfg_state R.cfg_control code_ready bounded_control] in Htf, Hst, Hctrl |- *.
+  all: cbn [R.cfg_state R.cfg_control] in Hstep.
+  - destruct (R.queue_pop (R.queue st)) as [[owner rest]|]; try discriminate.
+    inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; auto using bound_queue.
+  - destruct roots as [|root roots].
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + destruct (R.is_materialized (R.observe st root)); inversion Hstep; subst after;
+        split; cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; auto using bound_observe.
+  - destruct (R.queue_pop (R.queue st)) as [[owner rest]|]; inversion Hstep; subst after;
+      split; cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; auto using bound_queue.
+  - inversion Hstep; subst after; split.
+    + apply bound_materialize; exact Hst.
+    + cbn [R.cfg_state R.cfg_control bounded_control]; split; [apply bound_frame_fresh |].
+      split; [exact Htf |exact Hctrl].
+  - destruct Hctrl as [Hfr [Hcode Hk]]; destruct body as [direct |target next |target raw next |target next].
+    + inversion Hstep; subst after; split; [exact Hst |].
+      cbn [R.cfg_state R.cfg_control bounded_control]; split; [exact Hfr |split; [eapply bounded_ret; exact Hcode |exact Hk]].
+    + pose proof (@bounded_get upper (R.frame_owner fr) target next Hcode) as Hnext.
+      destruct (negb (R.is_materialized (R.observe st target) target) &&
+        R.rank_lt (R.observe st target) (R.frame_owner fr) target)%bool.
+      * inversion Hstep; subst after; split; [apply bound_observe; exact Hst |].
+        cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; tauto.
+      * set (st0 := if R.is_materialized (R.observe st target) target then R.observe st target
+          else R.enqueue (R.observe st target) target) in *.
+        assert (H0 : bounded_state upper st0) by
+          (unfold st0; destruct (R.is_materialized (R.observe st target) target); auto using bound_observe, bound_enqueue).
+        destruct (R.complete_get st0 fr target) as [[done next_fr] value] eqn:Hget.
+        destruct (bound_get H0 Hfr Hget) as [Hdone [Hfr1 [Hvalue Howner]]].
+        inversion Hstep; subst after; split; [exact Hdone |].
+        cbn [R.cfg_state R.cfg_control bounded_control]; split; [exact Hfr1 |split; [rewrite Howner; apply Hnext; exact Hvalue |exact Hk]].
+    + destruct (@bounded_side upper (R.frame_owner fr) target raw next Hcode) as [Hraw Hnext].
+      unfold R.record_side_input in Hstep.
+      set (input := R.accumulated_side_input fr target raw) in *.
+      assert (Hinput : D.leq input (upper target) = true) by (apply bound_accumulated; auto).
+      destruct (R.write_side_contribution (R.observe st target) (R.with_frame_side fr target input) target input)
+        as [done changed] eqn:Hwrite.
+      pose proof (bound_write (bound_observe target Hst) Hinput Hwrite) as Hdone.
+      inversion Hstep; subst after; apply bound_continue_side; auto using bound_frame_side.
+    + pose proof (@bounded_spawn upper (R.frame_owner fr) target next Hcode) as Hnext.
+      destruct (R.is_materialized (R.observe st target) target); [|destruct (R.rank_lt (R.observe st target) (R.frame_owner fr) target)];
+        inversion Hstep; subst after; split;
+        cbn [R.cfg_state R.cfg_control bounded_control bounded_stack];
+        auto using bound_observe, bound_enqueue, bound_materialize.
+  - destruct Hctrl as [Hfr [Hdirect Hk]]; destruct pending as [|target pending].
+    + inversion Hstep; subst after; split; [apply bound_publish; exact Hst |];
+        cbn [R.cfg_state R.cfg_control bounded_control]; tauto.
+    + destruct (S.mem target (R.frame_current_targets fr)).
+      * inversion Hstep; subst after; split; [exact Hst |]; cbn [R.cfg_state R.cfg_control bounded_control]; tauto.
+      * destruct (R.write_side_contribution st fr target D.bottom) as [done changed] eqn:Hwrite.
+        pose proof (bound_write Hst (DL.bottom_least (upper target)) Hwrite) as Hdone.
+        inversion Hstep; subst after; apply bound_continue_dead; auto.
+  - destruct Hctrl as [Hfr [Hdirect Hk]].
+    destruct (R.set_value st fr direct) as [done next_fr] eqn:Hset.
+    destruct (bound_commit Hst Hdirect Hset) as [Hdone Hfr1].
+    pose proof (@commit_owner st fr done next_fr (@commit_footprint st fr direct done next_fr Hset)) as Howner.
+    inversion Hstep; subst after; split; [apply bound_requeue; exact Hdone |];
+      cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+  - destruct Hctrl as [Hfr Hk].
+    destruct (R.queue_peek (R.queue st)) as [next|].
+    + destruct (V.eq_dec next (R.frame_owner fr)).
+      * destruct (R.queue_pop (R.queue st)) as [[head rest]|]; try discriminate.
+        inversion Hstep; subst after; split; [apply bound_queue; exact Hst |].
+        cbn [R.cfg_state R.cfg_control bounded_control]; split; [apply bound_frame_fresh |].
+        split; [exact Htf |exact Hk].
+      * destruct (R.rank_lt st (R.frame_owner fr) next).
+        -- destruct (R.queue_pop (R.queue st)) as [[head rest]|]; try discriminate.
+           inversion Hstep; subst after; split; [apply bound_queue; exact Hst |].
+           cbn [R.cfg_state R.cfg_control bounded_control bounded_stack]; tauto.
+        -- inversion Hstep; subst after; split; [apply bound_close; exact Hst |]; cbn [R.cfg_state R.cfg_control bounded_control]; exact Hk.
+    + inversion Hstep; subst after; split; [apply bound_close; exact Hst |]; cbn [R.cfg_state R.cfg_control bounded_control]; exact Hk.
+  - destruct k as [|roots|fr target next k|fr next k|fr next k|fr direct pending k|fr k]; cbn in Hctrl.
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + destruct Hctrl as [Hfr [Hnext Hk]].
+      destruct (R.complete_get st fr target) as [[done next_fr] value] eqn:Hget.
+      destruct (bound_get Hst Hfr Hget) as [Hdone [Hfr1 [Hvalue Howner]]].
+      inversion Hstep; subst after; split; [exact Hdone |]; cbn [R.cfg_state R.cfg_control bounded_control];
+        split; [exact Hfr1 |split; [rewrite Howner; apply Hnext; exact Hvalue |exact Hk]].
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+    + inversion Hstep; subst after; split; cbn [R.cfg_state R.cfg_control bounded_control]; auto.
+Qed.
+
+Fixpoint stack_safe upper k : Prop :=
+  match k with
+  | R.KLoop => True
+  | R.KSeedLoop roots => Forall (Sem.defined upper) roots
+  | R.KAfterGet fr target next rest =>
+      frame_refs (Sem.defined upper) fr /\
+      safe_rhs upper (R.frame_owner fr) (R.ConstraintSystem.Get target next) /\ stack_safe upper rest
+  | R.KAfterSide fr next rest | R.KAfterSpawn fr next rest =>
+      frame_refs (Sem.defined upper) fr /\ safe_rhs upper (R.frame_owner fr) next /\ stack_safe upper rest
+  | R.KDead fr _ pending rest =>
+      frame_refs (Sem.defined upper) fr /\ Forall (Sem.defined upper) pending /\ stack_safe upper rest
+  | R.KDrain fr rest => frame_refs (Sem.defined upper) fr /\ stack_safe upper rest
+  end.
+Definition control_safe upper ctrl : Prop :=
+  match ctrl with
+  | R.RunLoop => True
+  | R.RunSeeds roots | R.RunSeedLoop roots => Forall (Sem.defined upper) roots
+  | R.StartEpisode owner k => Sem.defined upper owner /\ stack_safe upper k
+  | R.RunRhs fr body k => frame_refs (Sem.defined upper) fr /\ safe_rhs upper (R.frame_owner fr) body /\ stack_safe upper k
+  | R.RunDead fr _ pending k => frame_refs (Sem.defined upper) fr /\ Forall (Sem.defined upper) pending /\ stack_safe upper k
+  | R.RunCommit fr _ k | R.RunDrain fr k => frame_refs (Sem.defined upper) fr /\ stack_safe upper k
+  | R.Return k => stack_safe upper k
+  end.
+Lemma safe_get_continue upper owner target next value :
+  safe_rhs upper owner (R.ConstraintSystem.Get target next) ->
+  D.leq value (upper_value upper target) = true -> safe_rhs upper owner (next value).
+Proof. intros H Hvalue; exact (proj2 (safe_get H) value Hvalue). Qed.
+Lemma safe_side_continue upper owner target raw next :
+  safe_rhs upper owner (R.ConstraintSystem.Side target raw next) -> safe_rhs upper owner next.
+Proof. intro H; exact (proj2 (proj2 (safe_side H))). Qed.
+Lemma safe_spawn_continue upper owner target next :
+  safe_rhs upper owner (R.ConstraintSystem.Spawn target next) -> safe_rhs upper owner next.
+Proof. intro H; exact (proj2 (safe_spawn H)). Qed.
+Lemma safe_get_target upper owner target next :
+  safe_rhs upper owner (R.ConstraintSystem.Get target next) -> Sem.defined upper target.
+Proof. intro H; exact (proj1 (safe_get H)). Qed.
+Lemma safe_side_target upper owner target raw next :
+  safe_rhs upper owner (R.ConstraintSystem.Side target raw next) -> Sem.defined upper target.
+Proof. intro H; exact (proj1 (safe_side H)). Qed.
+Lemma safe_spawn_target upper owner target next :
+  safe_rhs upper owner (R.ConstraintSystem.Spawn target next) -> Sem.defined upper target.
+Proof. intro H; exact (proj1 (safe_spawn H)). Qed.
+Lemma safe_side_value upper owner target raw next :
+  safe_rhs upper owner (R.ConstraintSystem.Side target raw next) -> D.leq raw (upper_value upper target) = true.
+Proof. intro H; exact (proj1 (proj2 (safe_side H))). Qed.
+
+Lemma control_code_ready tf roots upper ctrl : PartialSpec.monotonic_system tf ->
+  Sem.post_solution tf roots upper -> control_safe upper ctrl -> code_ready (upper_value upper) ctrl tf.
+Proof.
+  intros Hmono Hpost Hsafe; destruct ctrl; cbn [code_ready] in *; try exact I.
+  - apply safe_numeric; eapply initial_safe; [exact Hmono |exact Hpost |exact (proj1 Hsafe)].
+  - apply safe_numeric; eapply initial_safe; [exact Hmono |exact Hpost |exact (ref_owner (proj1 Hsafe))].
+Qed.
+Lemma references_pop P st owner rest : references P st -> R.queue_pop (R.queue st) = Some (owner,rest) ->
+  references P (R.with_queue st rest) /\ P owner.
+Proof.
+  intros Hrefs Hpop; pose proof (refs_queue Hrefs) as Hq.
+  destruct (R.queue st) as [|head tail]; cbn in Hpop; [discriminate |].
+  inversion Hpop; subst; inversion Hq; subst; split; [apply references_queue; assumption |assumption].
+Qed.
+Lemma safe_after_get upper st fr target next next_fr value tail :
+  bounded_state (upper_value upper) st -> bounded_frame (upper_value upper) fr ->
+  R.complete_get st fr target = (next,next_fr,value) ->
+  safe_rhs upper (R.frame_owner fr) (R.ConstraintSystem.Get target tail) ->
+  safe_rhs upper (R.frame_owner next_fr) (tail value).
+Proof.
+  intros Hnum Hfr Hget Hsafe.
+  destruct (bound_get Hnum Hfr Hget) as [Hnext [Hnextfr [Hvalue Howner]]].
+  rewrite Howner; eapply safe_get_continue; eauto.
+Qed.
+Lemma safe_continue_side upper st fr target tail k changed :
+  references (Sem.defined upper) st -> frame_refs (Sem.defined upper) fr ->
+  Sem.defined upper target -> safe_rhs upper (R.frame_owner fr) tail -> stack_safe upper k ->
+  references (Sem.defined upper) (R.cfg_state (R.continue_side st fr target tail k changed)) /\
+  control_safe upper (R.cfg_control (R.continue_side st fr target tail k changed)).
+Proof.
+  intros Hr Hfr Htarget Hsafe Hk; unfold R.continue_side;
+    destruct changed; [destruct (andb _ _) |]; cbn [R.cfg_state R.cfg_control control_safe stack_safe].
+  - split; [exact Hr |exact (conj Htarget (conj Hfr (conj Hsafe Hk)))].
+  - split; [apply references_enqueue; assumption |exact (conj Hfr (conj Hsafe Hk))].
+  - split; [exact Hr |exact (conj Hfr (conj Hsafe Hk))].
+Qed.
+Lemma safe_continue_dead upper st fr direct target pending k changed :
+  references (Sem.defined upper) st -> frame_refs (Sem.defined upper) fr ->
+  Sem.defined upper target -> Forall (Sem.defined upper) pending -> stack_safe upper k ->
+  references (Sem.defined upper) (R.cfg_state (R.continue_dead st fr direct target pending k changed)) /\
+  control_safe upper (R.cfg_control (R.continue_dead st fr direct target pending k changed)).
+Proof.
+  intros Hr Hfr Htarget Hpending Hk; unfold R.continue_dead;
+    destruct changed; [destruct (andb _ _) |]; cbn [R.cfg_state R.cfg_control control_safe stack_safe].
+  - split; [exact Hr |exact (conj Htarget (conj Hfr (conj Hpending Hk)))].
+  - split; [apply references_enqueue; assumption |exact (conj Hfr (conj Hpending Hk))].
+  - split; [exact Hr |exact (conj Hfr (conj Hpending Hk))].
+Qed.
+(** Reference membership and residual-code safety are preserved together.
+    Existing numerical bounds justify each actual read value. *)
+Theorem references_code_step tf roots upper before after : PartialSpec.monotonic_system tf ->
+  Sem.post_solution tf roots upper -> bounded_config (upper_value upper) before ->
+  references (Sem.defined upper) (R.cfg_state before) -> control_safe upper (R.cfg_control before) ->
+  step tf before after -> references (Sem.defined upper) (R.cfg_state after) /\ control_safe upper (R.cfg_control after).
+Proof.
+  intros Hmono Hpost [Hnum Hnumctrl] Hrefs Hsafe Hstep.
+  destruct before as [st ctrl]; unfold step, R.next_config in Hstep;
+    cbn [R.cfg_state R.cfg_control] in Hstep, Hrefs, Hnum, Hsafe, Hnumctrl.
+  destruct ctrl as [|roots'|roots'|owner k|fr body k|fr direct pending k|fr direct k|fr k|k].
+  all: cbn [control_safe bounded_control] in Hsafe, Hnumctrl; cbn [R.cfg_control] in Hstep.
+  - destruct (R.queue_pop (R.queue st)) as [[owner rest]|] eqn:Hpop; [|discriminate].
+    inversion Hstep; subst; destruct (references_pop Hrefs Hpop) as [Hnext Howner].
+    split; [exact Hnext |exact (conj Howner I)].
+  - destruct roots' as [|root remaining].
+    + inversion Hstep; subst; exact (conj Hrefs I).
+    + inversion Hsafe as [|? ? Hroot Hremaining]; subst.
+      pose proof (references_observe root Hrefs) as Hobs.
+      destruct (R.is_materialized (R.observe st root)); inversion Hstep; subst; split; [exact Hobs | |exact Hobs |].
+      * exact Hremaining.
+      * exact (conj Hroot Hremaining).
+  - destruct (R.queue_pop (R.queue st)) as [[owner rest]|] eqn:Hpop.
+    + inversion Hstep; subst; destruct (references_pop Hrefs Hpop) as [Hnext Howner].
+      exact (conj Hnext (conj Howner Hsafe)).
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+  - destruct Hsafe as [Howner Hk]; inversion Hstep; subst; split.
+    + apply references_materialize; assumption.
+    + cbn [control_safe]; split; [apply frame_fresh; [apply references_materialize; assumption |exact Howner] |].
+      split; [eapply initial_safe; eauto |exact Hk].
+  - destruct Hsafe as [Hfr [Hcode Hk]]; destruct Hnumctrl as [Hfrnum [Hcnum Hknum]].
+    destruct body as [direct|target next|target raw next|target next].
+    + inversion Hstep; subst; split; [exact Hrefs |].
+      cbn [control_safe]; split; [exact Hfr |split; [|exact Hk]].
+      destruct Features.eliminate_dead_sides; [apply set_elements; exact (ref_previous Hfr) |constructor].
+    + pose proof (safe_get_target Hcode) as Htarget.
+      pose proof (references_observe target Hrefs) as Hobs.
+      destruct (negb (R.is_materialized (R.observe st target) target) &&
+        R.rank_lt (R.observe st target) (R.frame_owner fr) target)%bool.
+      * inversion Hstep; subst; exact (conj Hobs (conj Htarget (conj Hfr (conj Hcode Hk)))).
+      * set (st1 := if R.is_materialized (R.observe st target) target then R.observe st target else R.enqueue (R.observe st target) target) in *.
+        assert (Hr1 : references (Sem.defined upper) st1).
+        { unfold st1; destruct R.is_materialized; auto using references_enqueue. }
+        assert (Hn1 : bounded_state (upper_value upper) st1).
+        { unfold st1; destruct R.is_materialized; auto using bound_observe, bound_enqueue. }
+        destruct (R.complete_get st1 fr target) as [[done next_fr] value] eqn:Hget.
+        inversion Hstep; subst; destruct (references_get Hr1 Hfr Htarget Hget) as [Hdone Hnextfr].
+        split; [exact Hdone |exact (conj Hnextfr (conj (@safe_after_get upper st1 fr target done next_fr value next Hn1 Hfrnum Hget Hcode) Hk))].
+    + pose proof (safe_side_target Hcode) as Htarget.
+      unfold R.record_side_input in Hstep.
+      set (input := R.accumulated_side_input fr target raw) in *.
+      set (fr1 := R.with_frame_side fr target input) in *.
+      assert (Hfr1 : frame_refs (Sem.defined upper) fr1) by (apply frame_side; assumption).
+      destruct (R.write_side_contribution (R.observe st target) fr1 target input) as [done changed] eqn:Hwrite.
+      inversion Hstep; subst; apply safe_continue_side.
+      * eapply references_write; [apply references_observe; exact Hrefs |exact Hfr1 |exact Htarget |exact Hwrite].
+      * exact Hfr1.
+      * exact Htarget.
+      * eapply safe_side_continue; exact Hcode.
+      * exact Hk.
+    + pose proof (safe_spawn_target Hcode) as Htarget.
+      pose proof (safe_spawn_continue Hcode) as Hnext.
+      pose proof (references_observe target Hrefs) as Hobs.
+      destruct (R.is_materialized (R.observe st target) target); [|destruct (R.rank_lt (R.observe st target) (R.frame_owner fr) target)].
+      * inversion Hstep; subst; exact (conj Hobs (conj Hfr (conj Hnext Hk))).
+      * inversion Hstep; subst; exact (conj Hobs (conj Htarget (conj Hfr (conj Hnext Hk)))).
+      * inversion Hstep; subst; split; [|exact (conj Hfr (conj Hnext Hk))].
+        apply references_materialize; [apply references_enqueue; assumption |exact Htarget].
+  - destruct Hsafe as [Hfr [Hpending Hk]]; destruct pending as [|target remaining].
+    + inversion Hstep; subst; split; [apply references_publish; assumption |exact (conj Hfr Hk)].
+    + inversion Hpending as [|? ? Htarget Hremaining]; subst.
+      destruct (S.mem target (R.frame_current_targets fr)).
+      * inversion Hstep; subst; exact (conj Hrefs (conj Hfr (conj Hremaining Hk))).
+      * destruct (R.write_side_contribution st fr target D.bottom) as [done changed] eqn:Hwrite.
+        inversion Hstep; subst; apply safe_continue_dead; auto.
+        eapply references_write; eauto.
+  - destruct Hsafe as [Hfr Hk].
+    destruct (R.set_value st fr direct) as [done next_fr] eqn:Hset.
+    inversion Hstep; subst;
+      destruct (@references_commit (Sem.defined upper) st fr direct done next_fr Hrefs Hfr Hset) as [Hdone Hnextfr].
+    split; [apply references_requeue; [exact Hdone |exact (ref_owner Hfr)] |exact (conj Hnextfr Hk)].
+  - destruct Hsafe as [Hfr Hk].
+    destruct (R.queue_peek (R.queue st)) as [next|] eqn:Hpeek.
+    + destruct (V.eq_dec next (R.frame_owner fr)) as [Hself|Hother].
+      * destruct (R.queue_pop (R.queue st)) as [[head rest]|] eqn:Hpop; [|discriminate].
+        inversion Hstep; subst; destruct (references_pop Hrefs Hpop) as [Hnext Hhead].
+        split; [exact Hnext |]. cbn [control_safe]; split.
+        -- apply frame_fresh; [exact Hnext |exact (ref_owner Hfr)].
+        -- split; [eapply initial_safe; [exact Hmono |exact Hpost |exact (ref_owner Hfr)] |exact Hk].
+      * destruct (R.rank_lt st (R.frame_owner fr) next).
+        -- destruct (R.queue_pop (R.queue st)) as [[head rest]|] eqn:Hpop; [|discriminate].
+           assert (head = next) by (pose proof (@peek_popped _ head rest Hpop); congruence); subst head.
+           inversion Hstep; subst; destruct (references_pop Hrefs Hpop) as [Hnext Hhead].
+           exact (conj Hnext (conj Hhead (conj Hfr Hk))).
+        -- inversion Hstep; subst; split; [apply references_close; [exact Hrefs |exact (ref_owner Hfr)] |exact Hk].
+    + inversion Hstep; subst; split; [apply references_close; [exact Hrefs |exact (ref_owner Hfr)] |exact Hk].
+  - destruct k as [|roots'|fr target next k|fr next k|fr next k|fr direct pending k|fr k]; cbn [stack_safe] in Hsafe.
+    + inversion Hstep; subst; exact (conj Hrefs I).
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+    + destruct Hsafe as [Hfr [Hcode Hk]].
+      cbn [bounded_stack] in Hnumctrl; destruct Hnumctrl as [Hfrnum [Hnextnum Hknum]].
+      pose proof (safe_get_target Hcode) as Htarget.
+      destruct (R.complete_get st fr target) as [[done next_fr] value] eqn:Hget.
+      inversion Hstep; subst; destruct (references_get Hrefs Hfr Htarget Hget) as [Hdone Hnextfr].
+      split; [exact Hdone |exact (conj Hnextfr (conj (@safe_after_get upper st fr target done next_fr value next Hnum Hfrnum Hget Hcode) Hk))].
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+    + inversion Hstep; subst; exact (conj Hrefs Hsafe).
+Qed.
+
+
+End PartialOrder.
+
 End Make.
