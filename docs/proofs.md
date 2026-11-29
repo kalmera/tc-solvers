@@ -1,8 +1,8 @@
 # Definitions and public results
 
-The [partial-solution migration guide](partial-solutions.md) describes the new
-shared paper semantics, the checked comparison lemmas, and the executable
-side-target execution repairs. All three solvers use the shared partial
+The [partial-solution specification guide](partial-solutions.md) describes
+the shared semantics, operation laws, comparison proofs, and side-target
+demand. All three solvers use the shared partial
 contract for public correctness, with observation-based finite support for
 termination and fuel existence. The precision interfaces use the same partial
 contract. The main facades expose `Spec`, `PartialSpec`, and the explicit
@@ -47,8 +47,9 @@ They expose `solved`, `replay`, `correct_final_state`, `monotonic_system`, and
 `narrowing_fixed`. Fixedness includes replay existence and applies to every
 final-state replay of every solved owner, including non-roots.
 Restarting separately requires `no_side_effects`; spawns are allowed. Its
-successful-run fixedness theorem also requires finite support; Narrowing Fixed
-Point needs finite support only for total correctness.
+compatibility statement `successful_run_fixed` takes a finite-system witness;
+`successful_run_fixed_unbounded` exposes the same guarantee without that
+premise. Both solvers need finite support for total correctness.
 Both use first-discovery ranking and require `recompute_controlled = true` for
 fixedness. Disabling it retains reader wakeups and side-source repairs.
 Only Narrowing Fixed Point additionally requires `WIDEN_STABILITY` and
@@ -62,7 +63,9 @@ configuration reachable from `R.initial_config roots` has
 other than `U.Widen`. It covers the whole run, including unfinished prefixes,
 and requires neither successful termination nor `recompute_controlled = true`.
 All eight feature settings satisfy this property with first-discovery ranking;
-ordinary systems may still spawn unknowns. Initial `BoxW` widening and restarts
+ordinary systems may still spawn unknowns.
+`ordinary_avoids_fallback_unbounded` exposes this guarantee without a
+finite-system premise. Initial `BoxW` widening and restarts
 into `BoxW` are allowed; the theorem excludes the permanent fallback `Widen`.
 
 Narrowing Fixed Point's `Make.WithLaws.WithCollections` exposes
@@ -129,3 +132,12 @@ from ordinary compilation and can be run manually when needed.
 Restarting's internal narrowing-stability proof supports the public no-fallback
 theorem. The fixed-rank counterexample explains why the public theorem uses
 first-discovery ranking.
+
+The shared semantic comparison argument is in `common/PartialBounds.v`.
+Each solver's `PartialLeastness.v` connects it to the machine's numerical
+bounds, candidate-domain closure, and safe residual code. The public
+`LeastSolutionMake` exports the proof functor directly, as does the Narrowing
+Fixed Point precision interface. Narrowing Fixed Point shares its core
+comparison helpers through `Foundation.Make.PartialOrder` so that the batched
+execution and comparison proofs use the same machine instance. Preserve this
+sharing when changing module boundaries and check the compiled libraries.

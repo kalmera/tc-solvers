@@ -361,8 +361,8 @@ Module Make
         rhs_effects_monotone (tf owner);
   }.
 
-  (** Legacy total-valuation contracts on a fixed support. These remain for
-      existing solver proofs during migration; [post_solution] and
+  (** Legacy total-valuation contracts on a fixed support. These support
+      internal proofs and explicit legacy interfaces; [post_solution] and
       [least_solution] above are the paper's partial-valuation contracts. *)
   Definition post_solution_on
     (tf : CS.system) (variables : list V.t) (values : valuation) : Prop :=

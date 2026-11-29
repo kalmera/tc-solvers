@@ -21,8 +21,8 @@ Module Type TRANSFER (V : VAR) (D : DOMAIN).
   Parameter rhs_dependencies_monotone rhs_effects_monotone : rhs -> Prop.
 End TRANSFER.
 
-(** Legacy state contract, retained while its solver proofs are migrated to
-    [Partial] below. In particular, side bounds here use a bottom-defaulting
+(** Legacy state contract for internal proofs and legacy interfaces.
+    The public contract is [Partial]. Side bounds here use a bottom-defaulting
     lookup and do not require side targets to be materialized. *)
 Module Make (V : VAR) (D : DOMAIN) (M : MAP V)
   (Transfer : TRANSFER V D)

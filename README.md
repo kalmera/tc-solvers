@@ -11,7 +11,7 @@ All three public correctness and leastness interfaces use the shared partial
 post-solution contract, including demand for bottom side effects. Leastness
 compares arbitrary partial post-solutions, including infinite domains.
 The [specification guide](docs/partial-solutions.md) maps the definitions,
-theorem hypotheses, execution repairs, and validation results.
+theorem hypotheses, side-target demand, and validation entry points.
 
 ## Use the generic library
 
