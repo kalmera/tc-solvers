@@ -3,7 +3,10 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.narrowing_fixed
 
   Module E := Chain.
   Module Fixed := Theorems.Make E.V E.D E.WN.
-  Module FixedUL := E.UpdateLaws Fixed.U.
+  (** Keep the instantiated credit definition explicit for independent checking. *)
+  Module FixedUL.
+    Include E.UpdateLaws Fixed.U.
+  End FixedUL.
   Module FixedLaws := Fixed.WithLaws E.DL E.WNL E.WS FixedUL.
   Module FixedCells := FixedLaws.WithCollections E.S E.M Core.AllEnabledFeatures E.SL E.ML.
   Module U := JoinUpdate E.V E.D.

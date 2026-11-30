@@ -14,7 +14,10 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.restarting.Theo
     RankLaws RankFinite E.DL UL UBL E.SL E.ML.
   Module IE := Chain.
   Module Fixed := Theorems.OrdinaryFixedPointMake IE.V IE.D IE.WN.
-  Module FixedUL := IE.UpdateLaws Fixed.U.
+  (** Keep the instantiated credit definition explicit for independent checking. *)
+  Module FixedUL.
+    Include IE.UpdateLaws Fixed.U.
+  End FixedUL.
   Module FixedLaws := Fixed.WithLaws IE.DL IE.WNL FixedUL.
   Module Ordinary := FixedLaws.WithCollections IE.S IE.M Restarting.AllEnabledFeatures
     IE.SL IE.ML.
