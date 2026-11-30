@@ -16,8 +16,62 @@ Module Ranks := ListDiscoveryOrder V.
 Module RL := ListDiscoveryOrderLaws V.
 Module RF := ListFiniteDiscoveryOrderLaws V.
 Module B := Foundation.Make V D U S M Ranks Features RL RF DL UL SL ML.
-Module N := NarrowingFixedPoint.WithCore V D U S M Ranks Features B.R.
 Module R := B.R.
+Module N.
+  Include NarrowingFixedPoint.WithCore V D U S M Ranks Features B.R.
+  Lemma run_fuel_stopped : forall fuel tf c,
+    next_config tf c = None -> run_fuel fuel tf c = c.
+  Proof. destruct fuel; cbn; intros; [reflexivity |now rewrite H]. Qed.
+
+  Lemma run_fuel_add : forall fuel extra tf c,
+    run_fuel (fuel + extra) tf c = run_fuel extra tf (run_fuel fuel tf c).
+  Proof.
+    induction fuel; intros extra tf c; cbn; [reflexivity |].
+    destruct (next_config tf c) eqn:Hstep; [apply IHfuel |].
+    symmetry. apply run_fuel_stopped; exact Hstep.
+  Qed.
+
+  Lemma terminal_state_stopped : forall tf c final,
+    R.terminal_state c = Some final -> next_config tf c = None.
+  Proof.
+    intros tf [st ctrl] final. unfold R.terminal_state; cbn.
+    destruct ctrl; try discriminate.
+    unfold next_config, next_repaired, next_fresh, next_batched, next_precommit;
+      cbn [R.cfg_state R.cfg_control].
+    unfold R.next_config; cbn [R.cfg_state R.cfg_control].
+    unfold R.queue_peek, R.queue_pop. destruct (R.queue st); congruence.
+  Qed.
+
+  Theorem solve_fuel_stable : forall fuel extra tf roots final,
+    solve_fuel fuel tf roots = Some final ->
+    solve_fuel (fuel + extra) tf roots = Some final.
+  Proof.
+    intros fuel extra tf roots final Hrun. unfold solve_fuel in *.
+    rewrite run_fuel_add, run_fuel_stopped; [exact Hrun |].
+    eapply terminal_state_stopped; exact Hrun.
+  Qed.
+
+  Theorem solve_values_fuel_stable : forall fuel extra tf roots values,
+    solve_values_fuel fuel tf roots = Some values ->
+    solve_values_fuel (fuel + extra) tf roots = Some values.
+  Proof.
+    intros fuel extra tf roots values Hrun. unfold solve_values_fuel in *.
+    destruct (solve_fuel fuel tf roots) as [final|] eqn:Hfinal; [|discriminate].
+    rewrite (@solve_fuel_stable fuel extra tf roots final Hfinal). exact Hrun.
+  Qed.
+
+  Inductive steps tf : R.config -> R.config -> Prop :=
+  | steps_refl : forall c, steps tf c c
+  | steps_next : forall before next after,
+      next_config tf before = Some next -> steps tf next after -> steps tf before after.
+
+  Lemma fuel_steps fuel tf c : steps tf c (run_fuel fuel tf c).
+  Proof.
+    revert c; induction fuel as [|fuel IH]; intro c; cbn; [constructor |].
+    destruct (next_config tf c) as [next|] eqn:Hstep;
+      [econstructor; [exact Hstep |apply IH] |constructor].
+  Qed.
+End N.
 Module Sem := B.Sem.
 Module Spec := B.Spec.
 Include Spec.

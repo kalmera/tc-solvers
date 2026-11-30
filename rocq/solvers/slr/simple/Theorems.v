@@ -40,8 +40,8 @@ Module Make
     exact (@Internal.solver_terminates tf roots finite).
   Qed.
 
-  Definition fuel_stable := @R.solve_fuel_stable.
-  Definition values_fuel_stable := @R.solve_values_fuel_stable.
+  Definition fuel_stable := @Internal.solve_fuel_stable.
+  Definition values_fuel_stable := @Internal.solve_values_fuel_stable.
 
   Theorem sufficient_fuel : forall tf roots,
     Sem.finite_support tf roots ->

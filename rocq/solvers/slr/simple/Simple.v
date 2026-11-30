@@ -639,45 +639,6 @@ Module Make
     end.
 
 
-  Lemma run_fuel_stopped : forall fuel tf c,
-    next_config tf c = None -> run_fuel fuel tf c = c.
-  Proof. destruct fuel; cbn; intros; [reflexivity |now rewrite H]. Qed.
-
-  Lemma run_fuel_add : forall fuel extra tf c,
-    run_fuel (fuel + extra) tf c = run_fuel extra tf (run_fuel fuel tf c).
-  Proof.
-    induction fuel; intros extra tf c; cbn; [reflexivity |].
-    destruct (next_config tf c) eqn:Hstep; [apply IHfuel |].
-    symmetry. apply run_fuel_stopped; exact Hstep.
-  Qed.
-
-  Lemma terminal_state_stopped : forall tf c final,
-    terminal_state c = Some final -> next_config tf c = None.
-  Proof.
-    intros tf [st ctrl] final. unfold terminal_state; cbn.
-    destruct ctrl; try discriminate.
-    unfold next_config; cbn [cfg_state cfg_control].
-    unfold queue_peek, queue_pop. destruct (queue st); congruence.
-  Qed.
-
-  Theorem solve_fuel_stable : forall fuel extra tf roots final,
-    solve_fuel fuel tf roots = Some final ->
-    solve_fuel (fuel + extra) tf roots = Some final.
-  Proof.
-    intros fuel extra tf roots final Hrun. unfold solve_fuel in *.
-    rewrite run_fuel_add, run_fuel_stopped; [exact Hrun |].
-    eapply terminal_state_stopped; exact Hrun.
-  Qed.
-
-  Theorem solve_values_fuel_stable : forall fuel extra tf roots values,
-    solve_values_fuel fuel tf roots = Some values ->
-    solve_values_fuel (fuel + extra) tf roots = Some values.
-  Proof.
-    intros fuel extra tf roots values Hrun. unfold solve_values_fuel in *.
-    destruct (solve_fuel fuel tf roots) as [final|] eqn:Hfinal; [|discriminate].
-    rewrite (@solve_fuel_stable fuel extra tf roots final Hfinal). exact Hrun.
-  Qed.
-
 End Make.
 
 Module FirstDiscoveryAlgorithm

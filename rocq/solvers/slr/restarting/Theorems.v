@@ -35,8 +35,8 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     destruct (Internal.Sem.finite_support_constructor_witness Hsupport) as [finite _].
     exact (@Internal.sufficient_fuel tf roots finite).
   Qed.
-  Definition fuel_stable := @R.solve_fuel_stable.
-  Definition values_fuel_stable := @R.solve_values_fuel_stable.
+  Definition fuel_stable := @Internal.solve_fuel_stable.
+  Definition values_fuel_stable := @Internal.solve_values_fuel_stable.
 
   Theorem successful_run_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.

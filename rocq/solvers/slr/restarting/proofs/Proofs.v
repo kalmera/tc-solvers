@@ -18,6 +18,46 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 
 Module R := Restarting.Make V D U S M Ranks Features.
+  Lemma run_fuel_stopped : forall fuel tf c,
+    R.next_config tf c = None -> R.run_fuel fuel tf c = c.
+  Proof. destruct fuel; cbn; intros; [reflexivity |now rewrite H]. Qed.
+
+  Lemma run_fuel_add : forall fuel extra tf c,
+    R.run_fuel (fuel + extra) tf c = R.run_fuel extra tf (R.run_fuel fuel tf c).
+  Proof.
+    induction fuel; intros extra tf c; cbn; [reflexivity |].
+    destruct (R.next_config tf c) eqn:Hstep; [apply IHfuel |].
+    symmetry. apply run_fuel_stopped; exact Hstep.
+  Qed.
+
+  Lemma terminal_state_stopped : forall tf c final,
+    R.terminal_state c = Some final -> R.next_config tf c = None.
+  Proof.
+    intros tf [st ctrl] final. unfold R.terminal_state; cbn.
+    destruct ctrl; try discriminate.
+    unfold R.next_config; cbn [R.cfg_state R.cfg_control].
+    unfold R.queue_peek, R.queue_pop. destruct (R.queue st); congruence.
+  Qed.
+
+  Theorem solve_fuel_stable : forall fuel extra tf roots final,
+    R.solve_fuel fuel tf roots = Some final ->
+    R.solve_fuel (fuel + extra) tf roots = Some final.
+  Proof.
+    intros fuel extra tf roots final Hrun. unfold R.solve_fuel in *.
+    rewrite run_fuel_add, run_fuel_stopped; [exact Hrun |].
+    eapply terminal_state_stopped; exact Hrun.
+  Qed.
+
+  Theorem solve_values_fuel_stable : forall fuel extra tf roots values,
+    R.solve_values_fuel fuel tf roots = Some values ->
+    R.solve_values_fuel (fuel + extra) tf roots = Some values.
+  Proof.
+    intros fuel extra tf roots values Hrun. unfold R.solve_values_fuel in *.
+    destruct (R.solve_fuel fuel tf roots) as [final|] eqn:Hfinal; [|discriminate].
+    rewrite (@solve_fuel_stable fuel extra tf roots final Hfinal). exact Hrun.
+  Qed.
+
+
 Module Syntax := R.ConstraintSystem.
 Module Sem.
   Include Semantics.Make V D Syntax.
