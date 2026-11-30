@@ -24,9 +24,9 @@ Module Simple.
   Definition final := R.cfg_state (Run.run_fuel 300 tf (R.initial_config [0])).
   Example successful : Run.solve_fuel 300 tf [0] = Some final.
   Proof. vm_compute. reflexivity. Qed.
-  Example spawned_descendants_solved : TcSolvers.solvers.slr.simple.tests.Clients.Correct.solved final 1 /\ TcSolvers.solvers.slr.simple.tests.Clients.Correct.solved final 2.
+  Example spawned_descendants_solved : TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.solved final 1 /\ TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.solved final 2.
   Proof. vm_compute. split; eexists; reflexivity. Qed.
-  Example spawn_closed_result : TcSolvers.solvers.slr.simple.tests.Clients.Correct.correct_final_state tf [0] final.
+  Example spawn_closed_result : TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.correct_final_state tf [0] final.
   Proof. exact (@TcSolvers.solvers.slr.simple.tests.Clients.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
     TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 2.
@@ -52,9 +52,9 @@ Module Restarting.
   Definition final := R.cfg_state (Run.run_fuel 300 tf (R.initial_config [0])).
   Example successful : Run.solve_fuel 300 tf [0] = Some final.
   Proof. vm_compute. reflexivity. Qed.
-  Example spawned_descendants_solved : TcSolvers.solvers.slr.restarting.tests.Clients.Correct.solved final 1 /\ TcSolvers.solvers.slr.restarting.tests.Clients.Correct.solved final 2.
+  Example spawned_descendants_solved : TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.solved final 1 /\ TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.solved final 2.
   Proof. vm_compute. split; eexists; reflexivity. Qed.
-  Example spawn_closed_result : TcSolvers.solvers.slr.restarting.tests.Clients.Correct.correct_final_state tf [0] final.
+  Example spawn_closed_result : TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.correct_final_state tf [0] final.
   Proof. exact (@TcSolvers.solvers.slr.restarting.tests.Clients.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
     TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 2.
@@ -84,9 +84,9 @@ Module Narrowing.
   Definition final := R.cfg_state (Run.run_fuel 300 tf (R.initial_config [0])).
   Example successful : Run.solve_fuel 300 tf [0] = Some final.
   Proof. vm_compute. reflexivity. Qed.
-  Example spawned_descendants_solved : C.solved final 1 /\ C.solved final 2.
+  Example spawned_descendants_solved : C.Internal.B.PartialSpec.solved final 1 /\ C.Internal.B.PartialSpec.solved final 2.
   Proof. vm_compute. split; eexists; reflexivity. Qed.
-  Example spawn_closed_result : C.correct_final_state tf [0] final.
+  Example spawn_closed_result : C.Internal.B.PartialSpec.correct_final_state tf [0] final.
   Proof. exact (@C.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
     C.Internal.B.PartialSpec.owner_post_solution tf final 1 /\ C.Internal.B.PartialSpec.owner_post_solution tf final 2.

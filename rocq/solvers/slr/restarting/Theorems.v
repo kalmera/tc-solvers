@@ -1,7 +1,9 @@
 From TcSolvers Require Export common.Specification solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.restarting.Restarting.
-From TcSolvers Require Import common.proofs.PublicView
-  solvers.slr.restarting.proofs.Proofs solvers.slr.restarting.proofs.Leastness solvers.slr.restarting.proofs.Precision.
+From TcSolvers Require Import
+  solvers.slr.restarting.proofs.Proofs
+  solvers.slr.restarting.proofs.Leastness
+  solvers.slr.restarting.proofs.Precision.
 Set Implicit Arguments.
 
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
@@ -13,9 +15,7 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
   Module Internal := Proofs.Make V D U S M Rk Features RankLaws RankFinite DL UL SL ML.
   Module R := Internal.R.
-  Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
-  Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.Store.
-  Include Spec.
+  Module Sem := Internal.Sem.Public.
 
   Theorem semantic_termination tf roots : Sem.finite_support tf roots ->
     exists final, Specification.terminates_to (R.next_config tf) R.terminal_state
@@ -36,7 +36,8 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     R.solve_values_fuel (fuel + extra) tf roots = Some values.
   Proof. exact (@Internal.solve_values_fuel_stable fuel extra tf roots values). Qed.
   Theorem successful_run_correct fuel tf roots final :
-    R.solve_fuel fuel tf roots = Some final -> correct_final_state tf roots final.
+    R.solve_fuel fuel tf roots = Some final ->
+    Sem.post_solution tf roots (fun x => M.lookup (R.sigma final) x).
   Proof. exact (@Internal.successful_run_partial_correct fuel tf roots final). Qed.
   Theorem successful_values_correct fuel tf roots values :
     R.solve_values_fuel fuel tf roots = Some values ->
@@ -47,7 +48,8 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     exact (@successful_run_correct fuel tf roots final Hrun).
   Qed.
   Theorem total_correct tf roots : Sem.finite_support tf roots ->
-    exists fuel final, R.solve_fuel fuel tf roots = Some final /\ correct_final_state tf roots final.
+    exists fuel final, R.solve_fuel fuel tf roots = Some final /\
+      Sem.post_solution tf roots (fun x => M.lookup (R.sigma final) x).
   Proof.
     intro Hsupport; destruct (sufficient_fuel Hsupport) as [fuel [final Hrun]].
     exists fuel, final; split; [exact Hrun |exact (@successful_run_correct fuel tf roots final Hrun)].
@@ -64,23 +66,23 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
   Module Internal := Leastness.Make V D U S M Ranks Features RL RF DL UL UBL SL ML.
   Module R := Internal.R.
-  Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
-  Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.B.Store.
-  Include Spec.
+  Module Sem := Internal.Sem.Public.
 
   Theorem successful_run_below fuel tf roots final upper : Sem.monotonic_system tf ->
     Sem.post_solution tf roots upper -> R.solve_fuel fuel tf roots = Some final ->
-    Sem.solution_le (state_valuation final) upper.
+    Sem.solution_le (fun x => M.lookup (R.sigma final) x) upper.
   Proof. exact (@Internal.successful_run_below fuel tf roots final upper). Qed.
   Theorem successful_run_least fuel tf roots final : Sem.monotonic_system tf ->
-    R.solve_fuel fuel tf roots = Some final -> least_final_state tf roots final.
+    R.solve_fuel fuel tf roots = Some final ->
+    Sem.least_solution tf roots (fun x => M.lookup (R.sigma final) x).
   Proof. exact (@Internal.successful_run_least fuel tf roots final). Qed.
   Theorem successful_values_least fuel tf roots values : Sem.monotonic_system tf ->
     R.solve_values_fuel fuel tf roots = Some values ->
     Sem.least_solution tf roots (fun x => M.lookup values x).
   Proof. exact (@Internal.successful_values_least fuel tf roots values). Qed.
   Theorem total_least_solution tf roots : Sem.finite_support tf roots -> Sem.monotonic_system tf ->
-    exists fuel final, R.solve_fuel fuel tf roots = Some final /\ least_final_state tf roots final.
+    exists fuel final, R.solve_fuel fuel tf roots = Some final /\
+      Sem.least_solution tf roots (fun x => M.lookup (R.sigma final) x).
   Proof. exact (@Internal.total_least_solution tf roots). Qed.
 End LeastSolutionMake.
 
@@ -94,17 +96,17 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
       (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
       Module Internal := Lawful.WithCollections S M Features SL ML.
       Module R := Internal.R.
-      Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
-      Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.Internal.Store.
-      Include Spec.
+      Module Sem := Internal.Sem.Public.
       Theorem successful_run_fixed : Features.recompute_controlled = true ->
         forall fuel tf roots final, Sem.monotonic_system tf ->
         Sem.no_side_effects tf ->
-        R.solve_fuel fuel tf roots = Some final -> Spec.narrowing_fixed_with WN.narrow
-          (fun _ _ direct => direct) tf final.
+        R.solve_fuel fuel tf roots = Some final ->
+        Sem.narrowing_fixed_with WN.narrow (fun _ direct => direct)
+          tf (fun x => M.lookup (R.sigma final) x).
       Proof.
         intros Hon fuel tf roots final Hmono Hpure Hrun.
-        eapply Internal.Spec.fixed_to_model; [intros; reflexivity |].
+        refine (@Internal.Spec.fixed_to_model _ WN.narrow
+          (fun _ _ direct => direct) tf final _); [intros; reflexivity |].
         exact (@Internal.successful_run_fixed fuel tf roots final Hon Hmono Hpure Hrun).
       Qed.
       Theorem ordinary_avoids_fallback tf roots :
@@ -118,8 +120,9 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
         Sem.monotonic_system tf ->
         Sem.no_side_effects tf ->
         exists fuel final, R.solve_fuel fuel tf roots = Some final /\
-          correct_final_state tf roots final /\ Spec.narrowing_fixed_with WN.narrow
-          (fun _ _ direct => direct) tf final.
+          Sem.post_solution tf roots (fun x => M.lookup (R.sigma final) x) /\
+          Sem.narrowing_fixed_with WN.narrow (fun _ direct => direct)
+          tf (fun x => M.lookup (R.sigma final) x).
       Proof.
         intros Hon Hsupport Hmono Hpure.
         destruct (@Internal.total_fixed tf roots Hon Hsupport Hmono Hpure)

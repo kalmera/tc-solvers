@@ -33,10 +33,10 @@ the join and OneBox updates; concrete domains and collections are under
 ## Correctness and leastness
 
 All three public correctness functors expose `Sem` for the shared mathematical
-model, `Spec` for final-state contracts, and the executable machine (`R`, or
-`N` for Narrowing Fixed Point's batched transition). `state_valuation` uses the
-actual stored lookup. `correct_final_state` is the shared partial
-`post_solution`, and `least_final_state` is the shared `least_solution`.
+model and the executable machine (`R`, or `N` for Narrowing Fixed Point's
+batched transition). Their conclusions apply `Sem.post_solution` and
+`Sem.least_solution` directly to the actual stored partial lookup. There is
+no separate public state-contract wrapper to unfold.
 
 The theorem interfaces state `semantic_termination`, `sufficient_fuel`,
 `fuel_stable`, `values_fuel_stable`, `successful_run_correct`,
@@ -61,7 +61,7 @@ Narrowing Fixed Point enables it.
 
 Restarting's `OrdinaryFixedPointMake.WithLaws.WithCollections` and Narrowing
 Fixed Point's `Make.WithLaws.WithCollections` expose `successful_run_fixed`.
-The guarantee uses `Spec.narrowing_fixed_with`: every solved owner has a valid
+The guarantee uses `Sem.narrowing_fixed_with`: every solved owner has a valid
 observation, and every valid observation leaves its value equivalent under
 narrowing. Restarting uses the direct result as input; Narrowing Fixed Point
 joins it with stored incoming side contributions. Both require operational
@@ -93,7 +93,9 @@ and target closure into the partial contract.
 [Bounds.v](../rocq/common/proofs/Bounds.v) proves the common comparison argument.
 Each solver's `proofs/Leastness.v` establishes candidate-domain closure and
 value bounds for its machine. Numerical comparison primitives and phase
-invariants remain private proof dependencies. Narrowing Fixed Point's
+invariants remain under `proofs/`. The shared semantic instance supplies a
+lightweight `Public` view: transparent aliases preserve observation-type
+identity while leaving replay and support helpers in the proof modules. Narrowing Fixed Point's
 `Foundation.v` preserves a shared machine instance for its batched proofs.
 
 The public files state results explicitly and delegate their proofs to these

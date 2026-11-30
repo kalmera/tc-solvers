@@ -115,7 +115,8 @@ Proof. vm_compute; reflexivity. Qed.
 
 
 Example ordinary_result_narrowing_fixed :
-  Ordinary.Q.Spec.narrowing_fixed_with E.WN.narrow (fun _ _ direct => direct) Ordinary.controlled_constant Ordinary.constant_final.
+  Ordinary.Q.Sem.narrowing_fixed_with E.WN.narrow (fun _ direct => direct)
+    Ordinary.controlled_constant (fun x => E.M.lookup (Ordinary.Q.R.sigma Ordinary.constant_final) x).
 Proof.
   eapply Ordinary.Q.successful_run_fixed; [reflexivity |apply Ordinary.controlled_constant_monotone |
     apply Ordinary.controlled_constant_pure |exact ordinary_recomputation_terminates].

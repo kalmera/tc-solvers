@@ -41,14 +41,14 @@ excludes such observations. `None` and `Some bottom` remain distinct.
 it does not establish semantic definedness.
 
 Executables accept finite root lists and return finite stores. The predicates
-use root membership, and `Specification.FinalState.state_valuation`
-interprets a state by its actual lookup `fun x => M.lookup (sigma final) x`.
-`correct_final_state` and `least_final_state` apply the shared predicates to
-this valuation. Comparison candidates are arbitrary functions, independently
-of the executable store representation.
+use root membership. Public state-returning theorems interpret a final state
+by its actual lookup `fun x => M.lookup (R.sigma final) x`, directly in their
+statements. Store-returning theorems use `fun x => M.lookup values x`.
+Comparison candidates are arbitrary functions, independently of the
+executable store representation.
 
-The main correctness interfaces expose this state contract as `Spec` and
-include its definitions. `Sem` supplies the shared observation vocabulary.
+The public `Sem` view supplies the shared mathematical vocabulary through
+transparent aliases to the same observation types used by the proofs.
 `Specification.execution` describes finite runs of the supplied transition;
 Narrowing Fixed Point uses its batched transition.
 

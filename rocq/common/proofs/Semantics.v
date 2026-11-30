@@ -285,6 +285,36 @@ Module Make (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).
       initial_supported := Hroots; system_supported := Hcode |}. exact I.
   Qed.
 
+  (** Lightweight public aliases retain the identity of this instance's
+      inductive types. Keep the proof extensions outside this view. *)
+  Module Public.
+    Definition partial_valuation := partial_valuation.
+    Definition defined := defined.
+    Definition solution_le := solution_le.
+    Definition observation := observation.
+    Definition Build_observation := Build_observation.
+    Definition observed_direct := observed_direct.
+    Definition observed_reads := observed_reads.
+    Definition observed_sides := observed_sides.
+    Definition observed_spawns := observed_spawns.
+    Definition reads_valid := reads_valid.
+    Definition observation_bounds := observation_bounds.
+    Definition list_included {A : Type} := @list_included A.
+    Definition valued_events_le := valued_events_le.
+    Definition common_read_values_le := common_read_values_le.
+    Definition effects_le := effects_le.
+    Definition rhs_observes := rhs_observes.
+    Definition valid_observation := valid_observation.
+    Definition post_solution := post_solution.
+    Definition least_solution := least_solution.
+    Definition observation_supported := observation_supported.
+    Definition rhs_dependencies_monotone := rhs_dependencies_monotone.
+    Definition rhs_effects_monotone := rhs_effects_monotone.
+    Definition monotonic_system := monotonic_system.
+    Definition no_side_effects := no_side_effects.
+    Definition finite_support := finite_support.
+    Definition narrowing_fixed_with := narrowing_fixed_with.
+  End Public.
 End Make.
 
 Module Type SEMANTICS (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).

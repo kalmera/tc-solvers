@@ -64,7 +64,7 @@ Proof.
   - apply Clients.Least.Internal.Core.Bounds.read_free_monotone; intros result Hobs.
     exact (@nonroot_read_free (S owner) result ltac:(discriminate) Hobs).
 Qed.
-Example least_successful_result : Clients.Least.least_final_state tf [0] final.
+Example least_successful_result : Clients.Least.Internal.Spec.least_final_state tf [0] final.
 Proof. exact (@Clients.Least.successful_run_least 150 tf [0] final monotone successful). Qed.
 
 Definition infinite_candidate : Sem.partial_valuation := fun owner =>
@@ -123,7 +123,7 @@ Proof.
     intros x v [Heq |[]]; inversion Heq; subst; exists E.D.Top; split; reflexivity.
 Qed.
 Example comparison_with_infinite_domain :
-  Sem.solution_le (Clients.Least.state_valuation final) infinite_candidate.
+  Sem.solution_le (Clients.Least.Internal.Spec.state_valuation final) infinite_candidate.
 Proof. exact (@Clients.Least.successful_run_below 150 tf [0] final infinite_candidate monotone candidate_post_solution successful). Qed.
 
 Definition finite : Sem.finite_system tf [0].
@@ -140,7 +140,7 @@ Proof.
     + constructor; [cbn; intuition |constructor].
 Defined.
 Example total_least :
-  exists fuel st, N.solve_fuel fuel tf [0] = Some st /\ Clients.Least.least_final_state tf [0] st.
+  exists fuel st, N.solve_fuel fuel tf [0] = Some st /\ Clients.Least.Internal.Spec.least_final_state tf [0] st.
 Proof.
   apply Clients.Least.total_least_solution; [|exact monotone].
   apply Sem.finite_system_observation_support; exact finite.

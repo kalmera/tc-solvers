@@ -7,7 +7,6 @@ rocq/common/Collections.v
 rocq/common/JoinUpdate.v
 rocq/common/instances/Chain.v
 rocq/common/proofs/Bounds.v
-rocq/common/proofs/PublicView.v
 rocq/common/proofs/Semantics.v
 rocq/common/proofs/State.v
 rocq/common/tests/ModelContracts.v
