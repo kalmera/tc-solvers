@@ -15,15 +15,17 @@ The OCaml package builds those files without invoking Rocq.
 | `tc-solvers.extracted.slr.restarting` | `Tc_solvers_extracted_restarting.Restarting` |
 | `tc-solvers.extracted.slr.narrowing_fixed_point` | `Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime` |
 
-The extracted Simple and Restarting libraries provide `FirstDiscovery` functors; Narrowing Fixed Point
-provides `Solver`. Each exposes fuel-bounded execution returning `None` when fuel
-is insufficient. The examples include discovered side-effect targets.
+The extracted Simple and Restarting libraries provide `FirstDiscovery` functors;
+Narrowing Fixed Point provides `Solver`. They take variable, domain, update,
+set, and map modules; Restarting and Narrowing Fixed Point also take feature
+flags. Proof-law modules and update-credit witnesses are absent from these
+runtime interfaces. Each exposes fuel-bounded execution returning `None` when
+fuel is insufficient. The examples include discovered side-effect targets.
 
 Extraction erases proofs, not client obligations. Domain order/join, collection
 operations, update policies, finite support, and transfer behavior must satisfy
-the corresponding Rocq contracts. Some erased module arguments become empty
-OCaml modules; update-credit functions remain computational arguments. Supplying
-an arbitrary credit function does not establish the termination contract.
+the corresponding Rocq contracts. The proof interfaces require the operation
+laws and update-credit witnesses that establish termination.
 The integer representation of naturals requires values to remain in range.
 Host stack and memory limits remain practical execution constraints.
 

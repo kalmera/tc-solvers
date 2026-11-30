@@ -12,7 +12,7 @@ pinned paper snapshot and records the remaining manuscript clarifications.
 
 ## Shared definitions
 
-`rocq/common/ConstraintSemantics.v` provides `Make V D CS`, where `CS` exports
+`rocq/common/Specification.v` provides `Make V D CS`, where `CS` exports
 the well-founded inductive trees `Ret`, `Get`, `Side`, and `Spawn`. The
 constructor signature includes their induction principle.
 
@@ -37,20 +37,20 @@ contribution.
 Reads use exact equality because the returned value selects a continuation.
 Structural observations can record inconsistent repeated reads; validity
 excludes such observations. `None` and `Some bottom` remain distinct.
-`Observations.default_value` provides an internal bottom-defaulting lookup;
+`common/proofs/Semantics.v` provides an internal bottom-defaulting lookup;
 it does not establish semantic definedness.
 
 Executables accept finite root lists and return finite stores. The predicates
-use root membership, and `SolverSpecifications.Partial.state_valuation`
+use root membership, and `Specification.FinalState.state_valuation`
 interprets a state by its actual lookup `fun x => M.lookup (sigma final) x`.
 `correct_final_state` and `least_final_state` apply the shared predicates to
 this valuation. Comparison candidates are arbitrary functions, independently
 of the executable store representation.
 
-The main correctness facades expose this state contract as `Spec` and
-`PartialSpec` and include its definitions. `Sem` supplies the shared
-observation vocabulary and execution relations. Narrowing Fixed Point's
-public execution relations describe its batched machine.
+The main correctness interfaces expose this state contract as `Spec` and
+include its definitions. `Sem` supplies the shared observation vocabulary.
+`Specification.execution` describes finite runs of the supplied transition;
+Narrowing Fixed Point uses its batched transition.
 
 ## Operation laws and theorem hypotheses
 
@@ -96,14 +96,16 @@ excluded owners. Finite support is used to obtain a terminating execution.
 The separate narrowing-fixedness and fallback-avoidance hypotheses are listed
 in the [theorem map](proofs.md).
 
-Raw machines prove `solve_fuel_stable` and `solve_values_fuel_stable` without
-operation-law premises: success at `n` returns the identical state or store at
+The internal fuel proofs establish `solve_fuel_stable` and
+`solve_values_fuel_stable` without operation-law premises: success at `n` returns the identical state or store at
 `n + m`. The main correctness facades expose these as `fuel_stable` and
 `values_fuel_stable`. Each solver provides `solve_values_fuel`; the checked
 [public-interface corollaries](../rocq/common/tests/ModelContracts.v) derive
 store-returning total correctness and total leastness from the public results.
 
 ## Shared semantic lemmas and comparison proofs
+
+These lemmas live in `common/proofs/Semantics.v`, outside the specification.
 
 - `valid_observation_unique` proves exact uniqueness whenever valid
   observations exist.
@@ -117,7 +119,7 @@ store-returning total correctness and total leastness from the public results.
   `finite_support_constructor_witness` bridge the finite-support definitions,
   including reads, sides, and spawns at every possible read value.
 
-`PartialBounds.post_solution_code` proves the common comparison argument:
+`common/proofs/Bounds.v`'s `post_solution_code` proves the common comparison argument:
 bounded reads produce bounded direct results and side contributions, and all
 referenced read, side, and spawn targets are defined in the candidate. It uses
 the common-target dependency condition followed by value monotonicity.
@@ -147,25 +149,21 @@ or pending evaluation. At termination every side-cell target is solved.
 Narrowing Fixed Point publishes side contributions in batches, materializing
 missing targets at bottom and queuing their constraints. Its narrowing
 history retains side-target liveness through narrowing waves and cleanup.
-`SolverSpecifications.Partial.of_legacy` combines this closure with numerical
+`common/proofs/State.v`'s `of_replay` combines this closure with numerical
 replay correctness to establish the shared partial contract.
 
 The four paper Restarting registrations disable controlled-owner
 recomputation; Narrowing Fixed Point enables it. Their precision guarantees
 retain their explicit solver-specific hypotheses.
 
-## Legacy interfaces and proof reuse
+## Internal proof reuse
 
-`LegacySpec` exposes the numerical state contract, and
-`LegacyLeastSolutionMake` retains the fixed-support, source-strictness
-results. The total-lookup relation `observes_at` supports internal numerical
-proofs; the public partial contract uses `valid_observation`.
-
-The comparison proofs reuse numerical primitive lemmas from the internal
-proofs. They establish candidate-domain closure separately and do not use the
-legacy fixed-support leastness theorems. Those internal modules remain part
-of the proof dependencies. See the [proof organization notes](proofs.md) for
-module sharing and public functor exports.
+The total-lookup relation `observes_at` and numerical replay certificates
+support internal proofs. The public partial contract uses
+`valid_observation` and actual stored-domain membership. The comparison
+proofs reuse numerical primitive lemmas while establishing candidate-domain
+closure separately. Obsolete fixed-support leastness and source-strictness
+interfaces have been removed. See the [proof organization notes](proofs.md).
 
 ## Regression and validation
 
@@ -175,7 +173,7 @@ module sharing and public functor exports.
 | [ModelContracts.v](../rocq/common/tests/ModelContracts.v) | Store-returning total correctness, total leastness, and successful-run leastness using only public interfaces |
 | [SideMaterialization.v](../rocq/solvers/slr/common/tests/SideMaterialization.v) | Bottom side-target evaluation for all three solvers and the four paper Restarting settings |
 | Each solver's `tests/SideDemand.v` | Recursive bottom demands, already materialized targets, and bottom owners with non-bottom side contributions |
-| Each solver's `tests/PartialLeastness.v` | Reads, bottom sides, spawns, infinite-domain comparison, and examples where legacy source strictness is false |
+| Each solver's `tests/PartialLeastness.v` | Reads, bottom sides, spawns, and infinite-domain comparison |
 
 Solver regressions are under `rocq/solvers/slr/<solver>/tests/`. OCaml API tests
 also cover equivalent representations of bottom; differential and

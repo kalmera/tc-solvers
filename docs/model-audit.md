@@ -7,6 +7,10 @@ Audited on 2026-11-29 against `tc-solvers` commit
 The model's Git blob is `35b99d09b91d5b28c822b11e397f8e0a862c146c`.
 The paper repository was inspected read-only.
 
+This is a historical audit of those revisions. Evidence links and definition
+names below follow the current source layout; the audited paper locations and
+validation record remain pinned to the snapshots above.
+
 The core semantic definitions agree with the intended interpretation of the
 paper. All three public solver interfaces prove the required partial
 post-solution and cross-domain leastness contracts. No solver or production
@@ -31,7 +35,8 @@ Suggested addition near the leastness statement: assume a supplied function
 `h : D -> nat` with `a ~= b -> h a = h b` and
 `a <= b /\ ~ (b <= a) -> h b < h a`.
 This makes the paper's intended constructive assumption visible.
-Evidence: [FiniteHeight.v](../rocq/common/FiniteHeight.v#L8).
+Evidence: [height laws](../rocq/common/Specification.v) and
+[join-update instance](../rocq/common/JoinUpdate.v).
 
 ### A2. Make the partial-lookup convention explicit
 
@@ -48,8 +53,7 @@ Rocq already packages validity and bounds in the existential observation
 witness. It imposes no obligations on excluded owners.
 The informal unreachability interpretation at `model.tex:18` does not add a
 source-strictness axiom to the transfer trees.
-Evidence: [reads_valid and observation_bounds](../rocq/common/Observations.v#L43),
-[post_solution](../rocq/common/ConstraintSemantics.v#L85), and
+Evidence: [reads_valid, observation_bounds, and post_solution](../rocq/common/Specification.v), and
 [bottom-side execution regressions](../rocq/solvers/slr/common/tests/SideMaterialization.v).
 
 ### A3. Explain finite root lists and the returned partial store
@@ -85,15 +89,15 @@ the support. Narrowing Fixed Point supplies first discovery internally.
 Suggested clarification: expose the bound if the theorem quantifies over
 arbitrary discovery policies, or state the results for the named lawful
 policies. These are implementation-policy laws, not extra constraints on `T`.
-Evidence: [stable and finite rank laws](../rocq/solvers/slr/common/DiscoveryOrderLaws.v#L11),
-[first discovery](../rocq/solvers/slr/common/DiscoveryOrderLaws.v#L330), and
-[fixed numbering](../rocq/solvers/slr/common/DiscoveryOrderLaws.v#L489).
+Evidence: [stable and finite rank laws](../rocq/solvers/slr/common/DiscoveryOrderLaws.v),
+[first discovery](../rocq/solvers/slr/common/DiscoveryOrderLaws.v), and
+[fixed numbering](../rocq/solvers/slr/common/DiscoveryOrderLaws.v).
 
 ### A5. Active proof prose still describes the legacy leastness theorem
 
 `proofs.tex:214` and `proofs.tex:268` still require source strictness and describe
 leastness of the bottom-completed store on a fixed finite support. This is
-inconsistent with the new model and describes the explicit legacy interfaces.
+inconsistent with the new model and describes the obsolete fixed-support interfaces, since removed.
 The current public `LeastSolutionMake` in all three solvers proves leastness
 of the actual partial valuation against every partial post-solution, without
 source strictness or additional bounds on excluded owners. Successful-run
@@ -105,9 +109,9 @@ statement and its operational-monotonicity and upper-bound-update premises.
 The abstract at `slrtc.tex:46` still uses the older finite-support framing.
 `related-work.tex:106` and `conclusion.tex:7` also contain legacy descriptions,
 although those files are currently excluded by `slrtc.tex`.
-Evidence: [Simple](../rocq/solvers/slr/simple/proofs/PartialLeastness.v#L477),
-[Restarting](../rocq/solvers/slr/restarting/PartialLeastness.v#L404), and
-[Narrowing Fixed Point](../rocq/solvers/slr/narrowing_fixed_point/PartialLeastness.v#L162).
+Evidence: [Simple](../rocq/solvers/slr/simple/Theorems.v),
+[Restarting](../rocq/solvers/slr/restarting/Theorems.v), and
+[Narrowing Fixed Point](../rocq/solvers/slr/narrowing_fixed_point/Theorems.v).
 
 ### A6. The source revision and section references need refreshing
 
@@ -131,16 +135,16 @@ Paper locations below refer to the audited `model.tex` snapshot.
 
 | Paper concept and lines | Public/common definition | Assessment |
 | --- | --- | --- |
-| Decidable unknown equality, preorder, bottom, Boolean order and joins, 9–16 | `Interfaces.VAR`, `DOMAIN`, `Assumptions.DOMAIN_LAWS` | Matches. No antisymmetry is assumed. The explicit commutativity and associativity fields follow from the least-upper-bound laws. |
-| Four well-founded tree constructors, 21–44 | `ConstraintSystems.S` and `Make` | Matches, including induction over all `Get` branches. |
-| Structural observations, 92–105 | `ConstraintSemantics.rhs_observes` | Matches. Repeated reads may disagree. |
+| Decidable unknown equality, preorder, bottom, Boolean order and joins, 9–16 | `Interfaces.VAR`, `DOMAIN`, `Specification.DOMAIN_LAWS` | Matches. No antisymmetry is assumed. The explicit commutativity and associativity fields follow from the least-upper-bound laws. |
+| Four well-founded tree constructors, 21–44 | `Specification.TREES` and `Syntax` | Matches, including induction over all `Get` branches. |
+| Structural observations, 92–105 | `Specification.Make.rhs_observes` | Matches. Repeated reads may disagree. |
 | Valid observation and uniqueness, 107–111 | `valid_observation`, `valid_observation_unique` | Matches with A2's defined-lookup convention. Read agreement is equality, not preorder equivalence. |
 | Existential post-solution on exactly `S`, 113–119 | `post_solution`, `observation_bounds` | Matches. Bottom owners may emit non-bottom sides. Finite support is absent from the predicate. |
-| Leastness across `S` and `S'`, 121–126 | `Observations.solution_le`, `ConstraintSemantics.least_solution` | Matches. Candidate valuations are arbitrary functions `V -> option D`. |
+| Leastness across `S` and `S'`, 121–126 | `Specification.Make.solution_le`, `least_solution` | Matches. Candidate valuations are arbitrary functions `V -> option D`. |
 | Replay under agreement on recorded reads, 144–148 | `valid_observation` and `reads_valid` | Immediate from the definition: keep the structural observation and transfer its read equalities. `rhs_eval_with` is a separate projection that forgets spawns. |
 | Closure under every structural observation, 161–174 | `finite_support`, `rhs_supported_observations`, `finite_support_constructor_witness` | Matches. Includes all read values, side targets, and spawns. `NoDup` on a support witness is a finite-set representation detail. |
 | Controlled points and Boolean update kind, 193–223 | `get_ready_state`/`complete_get`, side promotion, `U.update` calls | Matches: read target controlled when its rank is at most the owner's; side source controlled when its rank is at most the target's. Side-policy calls use the side target. |
-| Four update laws, 228–235 | `Assumptions.UPDATE_LAWS` | Matches; the credit law is split into four fields. Stutter closure uses the returned phase independently of same-phase extensionality. |
+| Four update laws, 228–235 | `Specification.UPDATE_LAWS` | Matches; the credit law is split into four fields. Stutter closure uses the returned phase independently of same-phase extensionality. |
 | Fuel stability and total correctness, 241–256 | `solve_values_fuel_stable`, `successful_values_correct`, `total_correct` | Matches through A3's representation. Raw machine fuel stability requires no operation laws. Successful-run correctness additionally holds without finite support. |
 | Valued-event and common-target monotonicity, 265–287 | `valued_events_le`, `common_read_values_le`, `rhs_effects_monotone`, `rhs_dependencies_monotone` | Exact match, including every matching pair of repeated reads. The dependency condition was not weakened to the tautological target inclusion implied by valued-event ordering. |
 | OneBox transition function, 296–315 | `BoxUpdate.OneBoxUpdate` | Matches. Satisfying the standing `UPDATE_LAWS` is a separate obligation from supplying the transition function. |
@@ -161,7 +165,7 @@ and finite discovery-order laws described in A4.
 | Total leastness | Operational monotonicity and finite support, with upper-bound-preserving updates supplied as a module law. |
 | Canonical join instance | Preorder joins give upper-bound preservation; A1's supplied height gives the standing update laws. |
 | Narrowing Fixed Point successful-run fixedness | OneBox; widening and narrowing bounds; covered-input widening stability; standing update laws; operational monotonicity; enabled controlled-owner recomputation; successful execution. Side effects are permitted; finite support is needed only for total correctness. |
-| Restarting fixedness / fallback avoidance | OneBox; widening/narrowing bounds and standing update laws; first discovery; operational monotonicity; no side effects. Fixedness additionally requires controlled-owner recomputation. The `_unbounded` public aliases omit the unnecessary finite-system premise of the compatibility statements. |
+| Restarting fixedness / fallback avoidance | OneBox; widening/narrowing bounds and standing update laws; first discovery; operational monotonicity; no side effects. Fixedness additionally requires controlled-owner recomputation. The current canonical statements omit the unnecessary finite-system premise formerly retained by compatibility statements. |
 
 The four paper Restarting configurations retain disabled controlled-owner
 recomputation. Narrowing Fixed Point retains it enabled. Generic correctness

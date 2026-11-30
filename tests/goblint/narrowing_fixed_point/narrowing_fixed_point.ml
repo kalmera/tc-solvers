@@ -41,10 +41,8 @@ module Flags = struct
   let eliminate_dead_sides = true
   let recompute_controlled = true
 end
-module Credit = struct let remaining_changes _ _ = 0 end
-module Empty = struct end
 module Reference = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver
-  (V) (D) (U) (Set) (Map) (Flags) (Empty) (Credit) (Empty) (Empty)
+  (V) (D) (U) (Set) (Map) (Flags)
 module R = Reference.R
 let rec convert = function
   | Ret d -> R.ConstraintSystem.Ret d
@@ -107,7 +105,7 @@ module JU = struct
   let update _ _ _ old input = (), max old input
 end
 module JoinReference = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver
-  (V) (D) (JU) (Set) (Map) (Flags) (Empty) (Credit) (Empty) (Empty)
+  (V) (D) (JU) (Set) (Map) (Flags)
 let rec join_convert = function
   | Ret d -> JoinReference.R.ConstraintSystem.Ret d
   | Get (x,k) -> JoinReference.R.ConstraintSystem.Get (x, fun d -> join_convert (k d))

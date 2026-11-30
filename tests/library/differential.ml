@@ -80,9 +80,6 @@ module F01Off = struct include F01 let recompute_controlled = false end
 module F10Off = struct include F10 let recompute_controlled = false end
 module F11Off = struct include F11 let recompute_controlled = false end
 module type SOLVER = Tc_solvers.SOLVER with type variable = int and type value = int
-module Empty = struct end
-(* Computational credit argument of the fuelled reference; this is not a proof witness. *)
-module Credit = struct let remaining_changes _ _ = 0 end
 
 (* Existing mutable-adapter behavior, independently checked against the untouched
    Goblint modules below. These are concrete reference gaps, not equivalence claims.
@@ -283,7 +280,7 @@ module CheckPolicy
     let eliminate_dead_sides = F11.dead_side_elimination
     let recompute_controlled = F11.recompute_controlled
   end
-  module ENfp = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver (V) (D) (U) (Set) (Map) (FlagsNfp) (Empty) (Credit) (Empty) (Empty)
+  module ENfp = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver (V) (D) (U) (Set) (Map) (FlagsNfp)
   let reference_Nfp body roots =
     let module C = ENfp.R.ConstraintSystem in
     let rec convert = function
@@ -302,7 +299,7 @@ module CheckPolicy
     let eliminate_dead_sides = F11Off.dead_side_elimination
     let recompute_controlled = F11Off.recompute_controlled
   end
-  module ENfpOff = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver (V) (D) (U) (Set) (Map) (FlagsNfpOff) (Empty) (Credit) (Empty) (Empty)
+  module ENfpOff = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver (V) (D) (U) (Set) (Map) (FlagsNfpOff)
   let reference_NfpOff body roots =
     let module C = ENfpOff.R.ConstraintSystem in
     let rec convert = function

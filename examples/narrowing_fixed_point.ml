@@ -39,18 +39,8 @@ module Flags = struct
   let eliminate_dead_sides = true
   let recompute_controlled = true
 end
-(* For the six-element chain: at most five increasing changes, five
-   narrowing changes, and a final widening to Top after a fallback. *)
-module Credit = struct
-  let remaining_changes phase value = match phase with
-    | U.W -> 12 - D.rank value
-    | U.N -> 1 + D.rank value
-    | U.F -> if D.rank value < 5 then 1 else 0
-end
-module Empty = struct end
-
 module Solver = Tc_solvers_extracted_narrowing_fixed_point.NarrowingFixedPointRuntime.Solver
-  (V) (D) (U) (Set) (Map) (Flags) (Empty) (Credit) (Empty) (Empty)
+  (V) (D) (U) (Set) (Map) (Flags)
 module R = Solver.R
 let system = function
   | 0 -> R.ConstraintSystem.Side (1, D.Two, R.ConstraintSystem.Ret D.One)

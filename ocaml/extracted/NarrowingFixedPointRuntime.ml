@@ -69,122 +69,127 @@ module type DOMAIN =
   val leq : t -> t -> bool
  end
 
-module type FEATURES =
- sig
-  val restart_side_phases : bool
-
-  val eliminate_dead_sides : bool
-
-  val recompute_controlled : bool
- end
-
-module Make =
+module Syntax =
  functor (V:VAR) ->
  functor (D:DOMAIN) ->
- functor (U:sig
-  type phase
-
-  val initial_phase : bool -> V.t -> phase
-
-  val update : bool -> V.t -> phase -> D.t -> D.t -> phase * D.t
- end) ->
- functor (S:sig
-  type t
-
-  val empty : t
-
-  val mem : V.t -> t -> bool
-
-  val add : V.t -> t -> t
-
-  val elements : t -> V.t list
- end) ->
- functor (M:sig
-  type 'x t
-
-  val empty : 'a1 t
-
-  val lookup : 'a1 t -> V.t -> 'a1 option
-
-  val update : 'a1 t -> V.t -> 'a1 -> 'a1 t
-
-  val values : 'a1 t -> 'a1 list
- end) ->
- functor (Features:FEATURES) ->
- functor (DL:sig
- end) ->
- functor (UL:sig
-  val remaining_changes : U.phase -> D.t -> int
- end) ->
- functor (SL:sig
- end) ->
- functor (ML:sig
- end) ->
  struct
-  module Ranks =
-   struct
-    type t = V.t list
+  type rhs =
+  | Ret of D.t
+  | Get of V.t * (D.t -> rhs)
+  | Side of V.t * D.t * rhs
+  | Spawn of V.t * rhs
 
-    (** val empty : t **)
+  (** val rhs_rect :
+      (D.t -> 'a1) -> (V.t -> (D.t -> rhs) -> (D.t -> 'a1) -> 'a1) -> (V.t ->
+      D.t -> rhs -> 'a1 -> 'a1) -> (V.t -> rhs -> 'a1 -> 'a1) -> rhs -> 'a1 **)
 
-    let empty =
-      []
+  let rec rhs_rect f f0 f1 f2 = function
+  | Ret t0 -> f t0
+  | Get (t0, r0) -> f0 t0 r0 (fun t1 -> rhs_rect f f0 f1 f2 (r0 t1))
+  | Side (t0, t1, r0) -> f1 t0 t1 r0 (rhs_rect f f0 f1 f2 r0)
+  | Spawn (t0, r0) -> f2 t0 r0 (rhs_rect f f0 f1 f2 r0)
 
-    (** val lookup : t -> V.t -> int option **)
+  (** val rhs_rec :
+      (D.t -> 'a1) -> (V.t -> (D.t -> rhs) -> (D.t -> 'a1) -> 'a1) -> (V.t ->
+      D.t -> rhs -> 'a1 -> 'a1) -> (V.t -> rhs -> 'a1 -> 'a1) -> rhs -> 'a1 **)
 
-    let rec lookup order x =
-      match order with
-      | [] -> None
-      | y :: older ->
-        if V.eq_dec x y then Some (length older) else lookup older x
+  let rec rhs_rec f f0 f1 f2 = function
+  | Ret t0 -> f t0
+  | Get (t0, r0) -> f0 t0 r0 (fun t1 -> rhs_rec f f0 f1 f2 (r0 t1))
+  | Side (t0, t1, r0) -> f1 t0 t1 r0 (rhs_rec f f0 f1 f2 r0)
+  | Spawn (t0, r0) -> f2 t0 r0 (rhs_rec f f0 f1 f2 r0)
 
-    (** val size : t -> int **)
+  type system = V.t -> rhs
+ end
 
-    let size =
-      length
+module ListDiscoveryOrder =
+ functor (V:VAR) ->
+ struct
+  type t = V.t list
 
-    (** val observe : t -> V.t -> t * int **)
+  (** val empty : t **)
 
-    let observe order x =
-      match lookup order x with
-      | Some rank -> (order, rank)
-      | None -> ((x :: order), (length order))
+  let empty =
+    []
+
+  (** val lookup : t -> V.t -> int option **)
+
+  let rec lookup order x =
+    match order with
+    | [] -> None
+    | y :: older ->
+      if V.eq_dec x y then Some (length older) else lookup older x
+
+  (** val size : t -> int **)
+
+  let size =
+    length
+
+  (** val observe : t -> V.t -> t * int **)
+
+  let observe order x =
+    match lookup order x with
+    | Some rank -> (order, rank)
+    | None -> ((x :: order), (length order))
+ end
+
+module Core =
+ struct
+  module type FEATURES =
+   sig
+    val restart_side_phases : bool
+
+    val eliminate_dead_sides : bool
+
+    val recompute_controlled : bool
    end
 
-  module R =
+  module Make =
+   functor (V:VAR) ->
+   functor (D:DOMAIN) ->
+   functor (U:sig
+    type phase
+
+    val initial_phase : bool -> V.t -> phase
+
+    val update : bool -> V.t -> phase -> D.t -> D.t -> phase * D.t
+   end) ->
+   functor (S:sig
+    type t
+
+    val empty : t
+
+    val mem : V.t -> t -> bool
+
+    val add : V.t -> t -> t
+
+    val elements : t -> V.t list
+   end) ->
+   functor (M:sig
+    type 'x t
+
+    val empty : 'a1 t
+
+    val lookup : 'a1 t -> V.t -> 'a1 option
+
+    val update : 'a1 t -> V.t -> 'a1 -> 'a1 t
+
+    val values : 'a1 t -> 'a1 list
+   end) ->
+   functor (Rk:sig
+    type t
+
+    val empty : t
+
+    val lookup : t -> V.t -> int option
+
+    val size : t -> int
+
+    val observe : t -> V.t -> t * int
+   end) ->
+   functor (Features:FEATURES) ->
    struct
-    module ConstraintSystem =
-     struct
-      type rhs =
-      | Ret of D.t
-      | Get of V.t * (D.t -> rhs)
-      | Side of V.t * D.t * rhs
-      | Spawn of V.t * rhs
-
-      (** val rhs_rect :
-          (D.t -> 'a1) -> (V.t -> (D.t -> rhs) -> (D.t -> 'a1) -> 'a1) ->
-          (V.t -> D.t -> rhs -> 'a1 -> 'a1) -> (V.t -> rhs -> 'a1 -> 'a1) ->
-          rhs -> 'a1 **)
-
-      let rec rhs_rect f f0 f1 f2 = function
-      | Ret t0 -> f t0
-      | Get (t0, r0) -> f0 t0 r0 (fun t1 -> rhs_rect f f0 f1 f2 (r0 t1))
-      | Side (t0, t1, r0) -> f1 t0 t1 r0 (rhs_rect f f0 f1 f2 r0)
-      | Spawn (t0, r0) -> f2 t0 r0 (rhs_rect f f0 f1 f2 r0)
-
-      (** val rhs_rec :
-          (D.t -> 'a1) -> (V.t -> (D.t -> rhs) -> (D.t -> 'a1) -> 'a1) ->
-          (V.t -> D.t -> rhs -> 'a1 -> 'a1) -> (V.t -> rhs -> 'a1 -> 'a1) ->
-          rhs -> 'a1 **)
-
-      let rec rhs_rec f f0 f1 f2 = function
-      | Ret t0 -> f t0
-      | Get (t0, r0) -> f0 t0 r0 (fun t1 -> rhs_rec f f0 f1 f2 (r0 t1))
-      | Side (t0, t1, r0) -> f1 t0 t1 r0 (rhs_rec f f0 f1 f2 r0)
-      | Spawn (t0, r0) -> f2 t0 r0 (rhs_rec f f0 f1 f2 r0)
-
-      type system = V.t -> rhs
-     end
+    module ConstraintSystem = Syntax(V)(D)
 
     type store = D.t M.t
 
@@ -194,7 +199,7 @@ module Make =
 
     type contribution_table = contribution_row M.t
 
-    module Ranking = Ranks
+    module Ranking = Rk
 
     type work_queue = V.t list
 
@@ -1076,17 +1081,6 @@ module Make =
           | KDrain (fr, k') ->
             Some { cfg_state = st; cfg_control = (RunDrain (fr, k')) }))
 
-    (** val run_fuel : int -> ConstraintSystem.system -> config -> config **)
-
-    let rec run_fuel fuel tf c =
-      (fun fO fS n -> if n=0 then fO () else fS (n-1))
-        (fun _ -> c)
-        (fun remaining ->
-        match next_config tf c with
-        | Some next -> run_fuel remaining tf next
-        | None -> c)
-        fuel
-
     (** val terminal_state : config -> state option **)
 
     let terminal_state c =
@@ -1096,19 +1090,52 @@ module Make =
          | Some _ -> None
          | None -> Some c.cfg_state)
       | _ -> None
-
-    (** val solve_fuel :
-        int -> ConstraintSystem.system -> V.t list -> state option **)
-
-    let solve_fuel fuel tf initial =
-      terminal_state (run_fuel fuel tf (initial_config initial))
    end
+ end
+
+module Make =
+ functor (V:VAR) ->
+ functor (D:DOMAIN) ->
+ functor (U:sig
+  type phase
+
+  val initial_phase : bool -> V.t -> phase
+
+  val update : bool -> V.t -> phase -> D.t -> D.t -> phase * D.t
+ end) ->
+ functor (S:sig
+  type t
+
+  val empty : t
+
+  val mem : V.t -> t -> bool
+
+  val add : V.t -> t -> t
+
+  val elements : t -> V.t list
+ end) ->
+ functor (M:sig
+  type 'x t
+
+  val empty : 'a1 t
+
+  val lookup : 'a1 t -> V.t -> 'a1 option
+
+  val update : 'a1 t -> V.t -> 'a1 -> 'a1 t
+
+  val values : 'a1 t -> 'a1 list
+ end) ->
+ functor (Features:Core.FEATURES) ->
+ struct
+  module Ranks = ListDiscoveryOrder(V)
+
+  module R = Core.Make(V)(D)(U)(S)(M)(Ranks)(Features)
 
   (** val pending_above : R.state -> V.t -> (V.t * R.work_queue) option **)
 
   let pending_above st owner =
-    if S.mem owner st.R.controlled
-    then (match R.queue_pop st.R.queue with
+    if S.mem owner (R.controlled st)
+    then (match R.queue_pop (R.queue st) with
           | Some p ->
             let (target, rest) = p in
             if R.rank_lt st owner target then Some (target, rest) else None
@@ -1122,102 +1149,25 @@ module Make =
   let suspend_commit tf st fr k target rest =
     { R.cfg_state = (R.with_queue st rest); R.cfg_control = (R.StartEpisode
       (target, (R.KAfterSide
-      ((R.fresh_frame st fr.R.frame_owner fr.R.frame_phase),
-      (tf fr.R.frame_owner), k)))) }
-
-  (** val next_precommit :
-      R.ConstraintSystem.system -> R.config -> R.config option **)
-
-  let next_precommit tf c =
-    match c.R.cfg_control with
-    | R.RunCommit (fr, _, k) ->
-      (match pending_above c.R.cfg_state fr.R.frame_owner with
-       | Some p ->
-         let (target, rest) = p in
-         Some (suspend_commit tf c.R.cfg_state fr k target rest)
-       | None -> R.next_config tf c)
-    | _ -> R.next_config tf c
-
-  (** val publish_accumulated : V.t list -> R.state -> R.frame -> R.state **)
-
-  let rec publish_accumulated targets st fr =
-    match targets with
-    | [] -> st
-    | target :: rest ->
-      let input =
-        match M.lookup fr.R.frame_local_side target with
-        | Some value -> value
-        | None -> D.bottom
-      in
-      let (next, changed) = R.write_side_contribution st fr target input in
-      publish_accumulated rest
-        (if changed then R.enqueue next target else next) fr
-
-  (** val next_batched :
-      R.ConstraintSystem.system -> R.config -> R.config option **)
-
-  let next_batched tf c =
-    let st = c.R.cfg_state in
-    (match c.R.cfg_control with
-     | R.RunRhs (fr, r, k) ->
-       (match r with
-        | R.ConstraintSystem.Side (target, raw, body) ->
-          let (next_fr, _) = R.record_side_input fr target raw in
-          Some { R.cfg_state = (R.observe st target); R.cfg_control =
-          (R.RunRhs (next_fr, body, k)) }
-        | _ -> next_precommit tf c)
-     | R.RunDead (fr, direct, l, k) ->
-       (match l with
-        | [] ->
-          let next =
-            publish_accumulated (S.elements fr.R.frame_current_targets) st fr
-          in
-          Some { R.cfg_state = (R.publish_targets next fr); R.cfg_control =
-          (R.RunCommit (fr, direct, k)) }
-        | _ :: _ -> next_precommit tf c)
-     | _ -> next_precommit tf c)
+      ((R.fresh_frame st (R.frame_owner fr) (R.frame_phase fr)),
+      (tf (R.frame_owner fr)), k)))) }
 
   (** val clear_owner : R.state -> V.t -> R.state **)
 
   let clear_owner st owner =
     R.with_queue st
-      (filter (fun x -> if V.eq_dec x owner then false else true) st.R.queue)
+      (filter (fun x -> if V.eq_dec x owner then false else true)
+        (R.queue st))
 
   (** val retry_current :
       R.ConstraintSystem.system -> R.state -> R.frame -> R.continuation ->
       R.config **)
 
   let retry_current tf st fr k =
-    let current = clear_owner st fr.R.frame_owner in
+    let current = clear_owner st (R.frame_owner fr) in
     { R.cfg_state = current; R.cfg_control = (R.RunRhs
-    ((R.fresh_frame current fr.R.frame_owner fr.R.frame_phase),
-    (tf fr.R.frame_owner), k)) }
-
-  (** val next_fresh :
-      R.ConstraintSystem.system -> R.config -> R.config option **)
-
-  let next_fresh tf c =
-    let st = c.R.cfg_state in
-    (match c.R.cfg_control with
-     | R.StartEpisode (owner, k) ->
-       next_batched tf { R.cfg_state = (clear_owner st owner);
-         R.cfg_control = (R.StartEpisode (owner, k)) }
-     | R.RunCommit (fr, _, k) ->
-       (match pending_above st fr.R.frame_owner with
-        | Some p ->
-          let (target, rest) = p in
-          Some (suspend_commit tf st fr k target rest)
-        | None ->
-          if R.queue_contains fr.R.frame_owner st.R.queue
-          then Some (retry_current tf st fr k)
-          else next_batched tf c)
-     | R.Return c0 ->
-       (match c0 with
-        | R.KAfterSide (fr, body, k) ->
-          next_batched tf { R.cfg_state = (clear_owner st fr.R.frame_owner);
-            R.cfg_control = (R.Return (R.KAfterSide (fr, body, k))) }
-        | _ -> next_batched tf c)
-     | _ -> next_batched tf c)
+    ((R.fresh_frame current (R.frame_owner fr) (R.frame_phase fr)),
+    (tf (R.frame_owner fr)), k)) }
 
   (** val cell_changed : R.state -> R.state -> V.t -> V.t -> bool **)
 
@@ -1244,7 +1194,7 @@ module Make =
       R.state -> R.state -> R.frame -> V.t -> bool -> R.state **)
 
   let finish_write before after fr target aggregate_changed =
-    let next = requeue_source before after fr.R.frame_owner target in
+    let next = requeue_source before after (R.frame_owner fr) target in
     demand_target (if aggregate_changed then R.enqueue next target else next)
       target
 
@@ -1255,28 +1205,38 @@ module Make =
     | [] -> st
     | target :: rest ->
       let input =
-        match M.lookup fr.R.frame_local_side target with
+        match M.lookup (R.frame_local_side fr) target with
         | Some value -> value
         | None -> D.bottom
       in
       let (next, changed) = R.write_side_contribution st fr target input in
       publish rest (finish_write st next fr target changed) fr
 
-  (** val next_repaired :
+  (** val next_config :
       R.ConstraintSystem.system -> R.config -> R.config option **)
 
-  let next_repaired tf c =
-    let st = c.R.cfg_state in
-    (match c.R.cfg_control with
+  let next_config tf c =
+    let st = R.cfg_state c in
+    (match R.cfg_control c with
+     | R.StartEpisode (owner, k) ->
+       R.next_config tf { R.cfg_state = (clear_owner st owner);
+         R.cfg_control = (R.StartEpisode (owner, k)) }
+     | R.RunRhs (fr, r, k) ->
+       (match r with
+        | R.ConstraintSystem.Side (target, raw, body) ->
+          let (next_fr, _) = R.record_side_input fr target raw in
+          Some { R.cfg_state = (R.observe st target); R.cfg_control =
+          (R.RunRhs (next_fr, body, k)) }
+        | _ -> R.next_config tf c)
      | R.RunDead (fr, direct, l, k) ->
        (match l with
         | [] ->
           Some { R.cfg_state =
             (R.publish_targets
-              (publish (S.elements fr.R.frame_current_targets) st fr) fr);
+              (publish (S.elements (R.frame_current_targets fr)) st fr) fr);
             R.cfg_control = (R.RunCommit (fr, direct, k)) }
         | target :: rest ->
-          if S.mem target fr.R.frame_current_targets
+          if S.mem target (R.frame_current_targets fr)
           then Some { R.cfg_state = st; R.cfg_control = (R.RunDead (fr,
                  direct, rest, k)) }
           else let (next, changed) =
@@ -1285,25 +1245,30 @@ module Make =
                Some
                (R.continue_dead
                  (demand_target
-                   (requeue_source st next fr.R.frame_owner target) target)
+                   (requeue_source st next (R.frame_owner fr) target) target)
                  fr direct target rest k changed))
-     | _ -> next_fresh tf c)
-
-  (** val next_config :
-      R.ConstraintSystem.system -> R.config -> R.config option **)
-
-  let next_config tf c =
-    match c.R.cfg_control with
-    | R.Return c0 ->
-      (match c0 with
-       | R.KAfterSide (fr, _, k) ->
-         (match pending_above c.R.cfg_state fr.R.frame_owner with
-          | Some p ->
-            let (target, rest) = p in
-            Some (suspend_commit tf c.R.cfg_state fr k target rest)
-          | None -> next_repaired tf c)
-       | _ -> next_repaired tf c)
-    | _ -> next_repaired tf c
+     | R.RunCommit (fr, _, k) ->
+       (match pending_above st (R.frame_owner fr) with
+        | Some p ->
+          let (target, rest) = p in
+          Some (suspend_commit tf st fr k target rest)
+        | None ->
+          if R.queue_contains (R.frame_owner fr) (R.queue st)
+          then Some (retry_current tf st fr k)
+          else R.next_config tf c)
+     | R.Return c0 ->
+       (match c0 with
+        | R.KAfterSide (fr, body, k) ->
+          (match pending_above st (R.frame_owner fr) with
+           | Some p ->
+             let (target, rest) = p in
+             Some (suspend_commit tf st fr k target rest)
+           | None ->
+             R.next_config tf { R.cfg_state =
+               (clear_owner st (R.frame_owner fr)); R.cfg_control = (R.Return
+               (R.KAfterSide (fr, body, k))) })
+        | _ -> R.next_config tf c)
+     | _ -> R.next_config tf c)
 
   (** val run_fuel :
       int -> R.ConstraintSystem.system -> R.config -> R.config **)
@@ -1328,7 +1293,7 @@ module Make =
 
   let solve_values_fuel fuel tf roots =
     match solve_fuel fuel tf roots with
-    | Some final -> Some final.R.sigma
+    | Some final -> Some (R.sigma final)
     | None -> None
  end
 

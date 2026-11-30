@@ -62,22 +62,3 @@ module type MAP =
 
   val values : 'a1 t -> 'a1 list
  end
-
-module type QUEUE =
- functor (V:VAR) ->
- functor (O:sig
-  val lt : V.t -> V.t -> bool
- end) ->
- sig
-  type t
-
-  val empty : unit -> t
-
-  val insert : V.t -> t -> t
-
-  val insert_all : V.t list -> t -> t
-
-  val peek_max : t -> V.t option
-
-  val pop_max : t -> (V.t * t) option
- end
