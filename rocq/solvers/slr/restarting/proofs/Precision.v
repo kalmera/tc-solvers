@@ -1,5 +1,6 @@
 From Stdlib Require Import List.
 From TcSolvers Require Import common.Specification common.BoxUpdate solvers.slr.common.DiscoveryOrderLaws solvers.slr.restarting.proofs.Proofs.
+Import ListNotations.
 Set Implicit Arguments.
 Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
   Module U := OneBoxUpdate V D WN.
@@ -94,6 +95,45 @@ Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
         - exact (@Internal.successful_run_fixed discovery phases WN.narrow
             WNL.narrow_lower WNL.narrow_upper update_narrow fuel tf roots final Hon Hmono Hpure Hrun).
       Qed.
-    End WithCollections.
+    
+Fixpoint suspended_phase_values (k : R.continuation) : list U.phase :=
+  match k with
+  | R.KLoop | R.KSeedLoop _ => []
+  | R.KAfterGet fr _ _ rest | R.KAfterSide fr _ rest | R.KAfterSpawn fr _ rest
+  | R.KDead fr _ _ rest | R.KDrain fr rest => R.frame_phase fr :: suspended_phase_values rest
+  end.
+Definition owner_phases (c : R.config) : list U.phase :=
+  match R.cfg_control c with
+  | R.RunLoop | R.RunSeeds _ | R.RunSeedLoop _ => []
+  | R.StartEpisode _ k | R.Return k => suspended_phase_values k
+  | R.RunRhs fr _ k | R.RunDead fr _ _ k | R.RunCommit fr _ k | R.RunDrain fr k =>
+      R.frame_phase fr :: suspended_phase_values k
+  end.
+Lemma suspended_phase_values_safe k : Internal.continuation_avoids_fallback phases k ->
+  Forall (fun phase => phase <> U.Widen) (suspended_phase_values k).
+Proof.
+  induction k; cbn [suspended_phase_values Internal.continuation_avoids_fallback]; intro H; try solve [constructor].
+  all: destruct H as [Hphase Hrest]; constructor; [exact Hphase |apply IHk; exact Hrest].
+Qed.
+Lemma owner_phase_values_safe c : Internal.control_avoids_fallback phases (R.cfg_control c) ->
+  Forall (fun phase => phase <> U.Widen) (owner_phases c).
+Proof.
+  destruct c as [st ctrl]; destruct ctrl;
+    cbn [owner_phases R.cfg_control Internal.control_avoids_fallback]; intro H;
+    try solve [constructor |apply suspended_phase_values_safe; exact H].
+  all: destruct H as [Hphase Hrest]; constructor; [exact Hphase |apply suspended_phase_values_safe; exact Hrest].
+Qed.
+Theorem public_avoids_fallback tf roots : monotonic_system tf ->
+  no_side_effects tf ->
+  Specification.avoids_fallback (R.next_config tf) (R.initial_config roots) owner_phases U.Widen.
+Proof.
+  intros Hmono Hpure c Hpath.
+  assert (Hconvert : forall a b, Specification.execution (R.next_config tf) a b -> Internal.steps tf a b).
+  { intros a b H; induction H; [constructor |econstructor; eauto]. }
+  apply owner_phase_values_safe.
+  exact (@ordinary_avoids_fallback_unbounded tf roots Hmono Hpure c (Hconvert _ _ Hpath)).
+Qed.
+
+End WithCollections.
   End WithLaws.
 End Make.

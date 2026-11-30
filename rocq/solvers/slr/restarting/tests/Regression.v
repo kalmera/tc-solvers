@@ -70,7 +70,7 @@ Proof. apply P.budget_materialize_new; [cbn; auto |reflexivity]. Qed.
 (** Compare both owner-recomputation settings with slow OneBox narrowing. *)
 Module Ordinary.
   Module Q := Clients.Ordinary.
-  Module P := Q.Internal.
+  Module P := Q.Internal.Internal.
   Definition controlled_constant owner : P.Syntax.rhs :=
     match owner with
     | 0 => P.Syntax.Get 1 (fun _ => P.Syntax.Ret E.D.One)
@@ -103,7 +103,7 @@ Module Ordinary.
 End Ordinary.
 Module ReaderWakeups.
   Module Q := Clients.OrdinaryReaderWakeups.
-  Module P := Q.Internal.
+  Module P := Q.Internal.Internal.
   Definition controlled_constant owner : P.Syntax.rhs :=
     match owner with
     | 0 => P.Syntax.Get 1 (fun _ => P.Syntax.Ret E.D.One)
@@ -131,8 +131,8 @@ Example reader_wakeups_can_stop_before_fixedness :
 Proof. vm_compute; split; reflexivity. Qed.
 
 Example ordinary_result_narrowing_fixed :
-  Ordinary.P.narrowing_fixed E.WN.narrow Ordinary.controlled_constant Ordinary.constant_final.
+  Ordinary.Q.narrowing_fixed Ordinary.controlled_constant Ordinary.constant_final.
 Proof.
-  eapply Ordinary.Q.successful_run_fixed_unbounded; [reflexivity |apply Ordinary.controlled_constant_monotone |
+  eapply Ordinary.Q.successful_run_fixed; [reflexivity |apply Ordinary.controlled_constant_monotone |
     apply Ordinary.controlled_constant_pure |exact ordinary_recomputation_terminates].
 Qed.

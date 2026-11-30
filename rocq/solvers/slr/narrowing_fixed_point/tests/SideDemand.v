@@ -30,9 +30,9 @@ Proof. exact (@Clients.Least.Internal.P.successful_run_partial_correct 100 tf [0
 Print Assumptions Clients.Least.Internal.P.successful_run_partial_correct.
 
 
-Print Assumptions Clients.FixedCells.successful_run_fixedpoint.
+Print Assumptions Clients.FixedCells.successful_run_fixed.
 Print Assumptions Clients.FixedCells.total_correct_and_fixed.
-Print Assumptions Clients.FixedCells.successful_values_correct.
+Print Assumptions Clients.Least.successful_values_least.
 
 (** A demanded bottom-valued owner still executes its non-bottom side effect. *)
 Definition effect_tf owner : R.ConstraintSystem.rhs :=

@@ -80,4 +80,49 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   Proof. exact (@Internal.total_least_solution tf roots). Qed.
 End LeastSolutionMake.
 
-Module Make := Precision.Make.
+Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
+  Module Policy := Precision.Make V D WN.
+  Module U := Policy.U.
+  Module WithLaws (DL : DOMAIN_LAWS D) (WNL : WIDEN_NARROW_LAWS D WN)
+    (WS : WIDEN_STABILITY D WN)
+    (UL : UPDATE_LAWS V D U).
+    Module Lawful := Policy.WithLaws DL WNL WS UL.
+    Module WithCollections (S : SET V) (M : MAP V) (Features : Core.FEATURES)
+      (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
+      Module Internal := Lawful.WithCollections S M Features SL ML.
+      Module R := Internal.R.
+      Module N := Internal.N.
+      Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
+      Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.B.Store.
+      Include Spec.
+      Definition narrowing_fixed := Spec.narrowing_fixed_with WN.narrow
+        (fun final owner direct => D.join direct (R.aggregate final owner)).
+      Theorem successful_run_fixed : Features.recompute_controlled = true ->
+        forall fuel tf roots final, Sem.monotonic_system tf ->
+        N.solve_fuel fuel tf roots = Some final -> narrowing_fixed tf final.
+      Proof.
+        intros Hon fuel tf roots final Hmono Hrun.
+        eapply Internal.Spec.fixed_to_model; [intros; reflexivity |].
+        exact (@Internal.successful_run_fixed Hon fuel tf roots final Hmono Hrun).
+      Qed.
+      Theorem monotonic_avoids_fallback tf roots :
+        Sem.monotonic_system tf ->
+        Specification.avoids_fallback (N.next_config tf) (R.initial_config roots)
+          Internal.owner_phases U.Widen.
+      Proof. exact (@Internal.public_avoids_fallback tf roots). Qed.
+      Theorem total_correct_and_fixed tf roots :
+        Features.recompute_controlled = true -> Sem.finite_support tf roots ->
+        Sem.monotonic_system tf ->
+        exists fuel final, N.solve_fuel fuel tf roots = Some final /\
+          correct_final_state tf roots final /\ narrowing_fixed tf final.
+      Proof.
+        intros Hon Hsupport Hmono .
+        destruct (@Internal.total_correct_and_fixed tf roots Hon Hsupport Hmono )
+          as [fuel [final [Hrun [Hcorrect _]]]].
+        exists fuel, final; split; [exact Hrun |split; [exact Hcorrect |]].
+        eapply successful_run_fixed; eauto.
+      Qed.
+    End WithCollections.
+  End WithLaws.
+End Make.
+

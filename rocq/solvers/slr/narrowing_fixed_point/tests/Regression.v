@@ -6,10 +6,10 @@ Import ListNotations.
 
 Module E := Chain.
 Module Q := Clients.FixedCells.
-Module P := Q.P.
+Module P := Q.Internal.P.
 
 (** Assumption reports for the main public results cover their dependencies. *)
-Print Assumptions Q.total_correct.
+Print Assumptions Clients.Least.total_least_solution.
 Print Assumptions Clients.Least.total_least_solution.
 Print Assumptions Q.monotonic_avoids_fallback.
 Print Assumptions Q.total_correct_and_fixed.

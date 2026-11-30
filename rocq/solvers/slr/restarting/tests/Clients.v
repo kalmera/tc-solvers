@@ -20,5 +20,4 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.restarting.Theo
     IE.SL IE.ML.
   Module OrdinaryReaderWakeups := FixedLaws.WithCollections IE.S IE.M
     Restarting.ReaderWakeupsOnlyFeatures IE.SL IE.ML.
-  Definition ordinary_fixed := Ordinary.successful_run_fixed eq_refl.
 
