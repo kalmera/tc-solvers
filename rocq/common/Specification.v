@@ -158,95 +158,7 @@ Module Type MAP_LAWS (V : VAR) (M : MAP V).
         end.
 End MAP_LAWS.
 
-Module Type QUEUE_LAWS
-  (V : VAR) (O : ORDER V) (Q : QUEUE V O).
 
-  Parameter In : V.t -> Q.t -> Prop.
-  Parameter ordered : Q.t -> Prop.
-  Parameter distinct : Q.t -> Prop.
-
-  Parameter in_dec :
-    forall x q, {In x q} + {~ In x q}.
-
-  Parameter pop_empty :
-    Q.pop_max (Q.empty tt) = None.
-
-  Parameter peek_empty :
-    Q.peek_max (Q.empty tt) = None.
-
-  Parameter empty_ordered : ordered (Q.empty tt).
-  Parameter empty_distinct : distinct (Q.empty tt).
-
-  Parameter insert_members :
-    forall x y q,
-      In x (Q.insert y q) <-> x = y \/ In x q.
-
-  Parameter insert_all_members :
-    forall x xs q,
-      In x (Q.insert_all xs q) <->
-      List.In x xs \/ In x q.
-
-  Parameter insert_ordered :
-    forall x q,
-      ordered q ->
-      ordered (Q.insert x q).
-
-  Parameter insert_distinct :
-    forall x q,
-      distinct q ->
-      distinct (Q.insert x q).
-
-  Parameter insert_all_ordered :
-    forall xs q,
-      ordered q ->
-      ordered (Q.insert_all xs q).
-
-  Parameter insert_all_distinct :
-    forall xs q,
-      distinct q ->
-      distinct (Q.insert_all xs q).
-
-  Parameter pop_members :
-    forall q head tail x,
-      Q.pop_max q = Some (head, tail) ->
-      (In x q <-> x = head \/ In x tail).
-
-  Parameter pop_removes_head :
-    forall q head tail,
-      Q.pop_max q = Some (head, tail) ->
-      ~ In head tail.
-
-  Parameter peek_pop_agree :
-    forall q,
-      Q.peek_max q =
-      match Q.pop_max q with
-      | Some (head, _) => Some head
-      | None => None
-      end.
-
-  Parameter peek_none_no_members :
-    forall q,
-      Q.peek_max q = None ->
-      forall x, ~ In x q.
-
-  Parameter pop_maximal :
-    forall q head tail (x : V.t),
-      Q.pop_max q = Some (head, tail) ->
-      In x q ->
-      O.lt head x = false.
-
-  Parameter pop_ordered :
-    forall q head tail,
-      ordered q ->
-      Q.pop_max q = Some (head, tail) ->
-      ordered tail.
-
-  Parameter pop_distinct :
-    forall q head tail,
-      distinct q ->
-      Q.pop_max q = Some (head, tail) ->
-      distinct tail.
-End QUEUE_LAWS.
 
 (** A constructive finite-height witness.  [remaining_height] decreases on
     every strict ascending step and is insensitive to domain equivalence. *)
@@ -407,9 +319,7 @@ Module Values (V : VAR) (D : DOMAIN).
 
 End Values.
 
-Module Type VALUES (V : VAR) (D : DOMAIN).
-  Include Values V D.
-End VALUES.
+
 
 Module Make (V : VAR) (D : DOMAIN) (CS : TREES V D).
   Include Values V D.

@@ -6,7 +6,7 @@ From TcSolvers Require Import
   solvers.slr.common.DiscoveryOrderLaws
   common.JoinUpdate
   solvers.slr.simple.proofs.Correctness
-  solvers.slr.simple.proofs.LeastSolutionProof
+  solvers.slr.simple.proofs.Numerical
   solvers.slr.simple.proofs.PartialLeastness.
 
 Set Implicit Arguments.

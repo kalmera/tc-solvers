@@ -1905,68 +1905,8 @@ Proof.
   destruct (M.lookup (R.frame_local_side fr) target) eqn:Hinput;
     [eapply Hfr; exact Hinput |apply DL.bottom_least].
 Qed.
-Theorem next_configuration_bounded tf support upper before after :
-  (forall owner, In owner support -> B.bounded_rhs upper owner (tf owner)) ->
-  B.config_wf (fun x => In x support) before -> B.bounded_config upper before ->
-  step tf before after -> B.bounded_config upper after.
-Proof.
-  intros Hcodes Hwf [Hst Hctrl] Hstep; apply step_view in Hstep; destruct Hstep.
-  - eapply B.next_configuration_bounded; eauto; split; eauto.
-  - eapply B.next_configuration_bounded; [exact update_bounded |exact Hcodes |apply clear_config; exact Hwf | |reflexivity].
-    split; [apply B.bound_queue; exact Hst |exact Hctrl].
-  - destruct Hctrl as [Hfr [Hbody Hk]].
-    inversion Hbody; subst; split; [apply B.bound_observe; exact Hst |].
-    cbn [B.bounded_control B.configuration R.cfg_control]; split.
-    + apply B.bound_frame_side; [exact Hfr |apply B.bound_accumulated; auto].
-    + auto.
-  - destruct Hctrl as [Hfr [Hdirect Hk]]; split.
-    + apply B.bound_publish, publication_bounded; assumption.
-    + exact (conj Hfr (conj Hdirect Hk)).
-  - destruct Hctrl as [Hfr [Hdirect Hk]].
-    eapply B.bound_continue_dead; [apply demand_bounded, requeue_bounded |exact Hfr |exact Hdirect |exact Hk].
-    eapply B.bound_write; [exact update_bounded |exact Hst |apply DL.bottom_least |exact H].
-  - destruct Hctrl as [Hfr [Hdirect Hk]].
-    unfold B.bounded_config, N.suspend_commit; cbn [R.cfg_control R.cfg_state B.bounded_control B.bounded_stack]; split.
-    + apply B.bound_queue; exact Hst.
-    + split; [apply B.bound_frame_fresh |split; [apply Hcodes |exact Hk]].
-      exact (proj1 (B.ref_owner (proj1 (proj2 Hwf)))).
-  - destruct Hctrl as [Hfr [Hdirect Hk]].
-    unfold B.bounded_config, N.retry_current; cbn [R.cfg_control R.cfg_state B.bounded_control]; split.
-    + apply B.bound_queue; exact Hst.
-    + split; [apply B.bound_frame_fresh |split; [apply Hcodes |exact Hk]].
-      exact (proj1 (B.ref_owner (proj1 (proj2 Hwf)))).
-  - destruct Hctrl as [Hfr [Hbody Hk]].
-    unfold B.bounded_config, N.suspend_commit; cbn [R.cfg_control R.cfg_state B.bounded_control B.bounded_stack]; split.
-    + apply B.bound_queue; exact Hst.
-    + split; [apply B.bound_frame_fresh |split; [apply Hcodes |exact Hk]].
-      exact (proj1 (B.ref_owner (proj1 (proj2 Hwf)))).
-  - split; [apply B.bound_queue; exact Hst |exact Hctrl].
-Qed.
-Theorem reachable_configuration_bounded tf roots (finite : Sem.finite_system tf roots) upper c :
-  Sem.system_monotone_on tf (Sem.support finite) -> Sem.post_solution_on tf (Sem.support finite) upper ->
-  reachable tf roots c -> B.bounded_config upper c.
-Proof.
-  intros Hmono Hupper Hpath.
-  assert (Hcodes : forall owner, In owner (Sem.support finite) -> B.bounded_rhs upper owner (tf owner))
-    by (intros; eapply B.monotone_code_bounded; eauto).
-  assert (Hinitial : B.bounded_config upper (R.initial_config roots)) by (split; [apply B.bound_empty |exact I]).
-  assert (Hwf : B.config_wf (fun x => In x (Sem.support finite)) (R.initial_config roots)) by
-    (eapply reachable_configuration_wf; constructor).
-  revert Hinitial Hwf; induction Hpath; auto; intros Hb Hwf; apply IHHpath.
-  - eapply next_configuration_bounded; eauto.
-  - eapply next_configuration_wf; [intros; apply Sem.system_supported; assumption |exact Hwf |exact H].
-Qed.
-Theorem successful_run_least fuel tf roots (finite : Sem.finite_system tf roots) final :
-  B.source_strict_on tf (Sem.support finite) roots -> Sem.system_monotone_on tf (Sem.support finite) ->
-  N.solve_fuel fuel tf roots = Some final -> Sem.least_solution_on tf (Sem.support finite) (R.sigma_value final).
-Proof.
-  intros Hstrict Hmono Hrun; split.
-  - eapply B.correct_source_strict_solution; [exact Hstrict |eapply successful_run_correct; exact Hrun].
-  - intros upper Hupper owner Hin.
-    destruct (@successful_path fuel tf roots final Hrun) as [Hpath Hquiet].
-    destruct (@reachable_configuration_bounded tf roots finite upper (B.terminal final) Hmono Hupper Hpath) as [Hb _].
-    exact (B.bounded_sigma Hb owner).
-Qed.
+
+
 End UpperBounds.
 (** Termination uses only the local core's state certificates and update credit. *)
 Definition episode_complete tf start owner k := exists final,
@@ -3232,16 +3172,7 @@ Proof.
   intro finite; destruct (sufficient_fuel finite) as [fuel [final Hrun]].
   exists fuel, final; split; [exact Hrun |exact (@successful_run_correct fuel tf roots final Hrun)].
 Qed.
-Theorem total_least_solution tf roots (finite : Sem.finite_system tf roots) :
-  (forall side x phase old input upper, D.leq old upper = true -> D.leq input upper = true ->
-    D.leq (snd (U.update side x phase old input)) upper = true) ->
-  B.source_strict_on tf (Sem.support finite) roots -> Sem.system_monotone_on tf (Sem.support finite) ->
-  exists fuel final, N.solve_fuel fuel tf roots = Some final /\
-    Sem.least_solution_on tf (Sem.support finite) (R.sigma_value final).
-Proof.
-  intros Hbounded Hstrict Hmono; destruct (sufficient_fuel finite) as [fuel [final Hrun]].
-  exists fuel, final; split; [exact Hrun |].
-  exact (@successful_run_least Hbounded fuel tf roots finite final Hstrict Hmono Hrun).
-Qed.
+
+
 
 End Make.

@@ -299,59 +299,6 @@ Module Make (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).
           intros x Hin. apply Hw; right; exact Hin.
   Qed.
 
-  Record system_monotone_on
-    (tf : CS.system) (variables : list V.t) : Prop := {
-    system_dependencies_monotone :
-      forall owner,
-        List.In owner variables ->
-        rhs_dependencies_monotone (tf owner);
-    system_effects_monotone :
-      forall owner,
-        List.In owner variables ->
-        rhs_effects_monotone (tf owner);
-  }.
-
-  (** Legacy total-valuation contracts on a fixed support. These support
-      internal proofs and explicit legacy interfaces; [post_solution] and
-      [least_solution] above are the paper's partial-valuation contracts. *)
-  Definition post_solution_on
-    (tf : CS.system) (variables : list V.t) (values : valuation) : Prop :=
-    forall owner,
-      List.In owner variables ->
-      forall result,
-        observes_at values (tf owner) result ->
-        D.leq (observed_direct result) (values owner) = true /\
-        valuation_side_effects_below values (observed_sides result) /\
-        list_included (observed_spawns result) variables.
-
-  (** The covered unknowns include every spawn encountered at this valuation. *)
-  Definition spawn_closed_on
-    (tf : CS.system) (variables : list V.t) (values : valuation) : Prop :=
-    forall owner, List.In owner variables ->
-      forall result, observes_at values (tf owner) result ->
-        list_included (observed_spawns result) variables.
-
-  Lemma post_solution_on_intro : forall tf variables values,
-    spawn_closed_on tf variables values ->
-    (forall owner, List.In owner variables ->
-      forall result, observes_at values (tf owner) result ->
-        D.leq (observed_direct result) (values owner) = true /\
-        valuation_side_effects_below values (observed_sides result)) ->
-    post_solution_on tf variables values.
-  Proof.
-    intros tf variables values Hclosed Hvalues owner Hin result Hobs.
-    destruct (Hvalues owner Hin result Hobs) as [Hdirect Hsides].
-    split; [exact Hdirect |]. split; [exact Hsides |].
-    exact (Hclosed owner Hin result Hobs).
-  Qed.
-
-  Definition least_solution_on
-    (tf : CS.system) (variables : list V.t) (values : valuation) : Prop :=
-    post_solution_on tf variables values /\
-    forall upper,
-      post_solution_on tf variables upper ->
-      valuation_le_on variables values upper.
-
   Record finite_system (tf : CS.system) (initial : list V.t) : Type := {
     support : list V.t;
     support_nodup : NoDup support;
@@ -382,16 +329,6 @@ Module Make (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).
     exists {| support := variables; support_nodup := Hnodup;
       initial_supported := Hroots; system_supported := Hcode |}. exact I.
   Qed.
-
-  Record closed_finite_system
-    (tf : CS.system) (variables : list V.t) : Prop := {
-    closed_variables_nodup : NoDup variables;
-    closed_system_supported :
-      forall owner,
-        List.In owner variables ->
-        rhs_supported
-          (fun target => List.In target variables) (tf owner);
-  }.
 
 End Make.
 

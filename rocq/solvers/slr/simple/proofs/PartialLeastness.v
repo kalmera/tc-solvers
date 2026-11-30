@@ -1,7 +1,7 @@
 From Stdlib Require Import List Bool.
 From TcSolvers Require Import common.Specification common.proofs.Bounds common.JoinUpdate
   solvers.slr.common.DiscoveryOrderLaws
-  solvers.slr.simple.proofs.LeastSolutionProof.
+  solvers.slr.simple.proofs.Numerical.
 Import ListNotations.
 Set Implicit Arguments.
 
@@ -15,7 +15,7 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
-Module L := LeastSolutionProof.Make V D U S M Rk RL RF DL UL UBL SL ML.
+Module L := Numerical.Make V D U S M Rk RL RF DL UL UBL SL ML.
 Module R := L.R.
 Module Sem.
   Include L.Total.Sem.ConstraintSemantics.
