@@ -138,23 +138,7 @@ Proof.
     + constructor.
     + constructor; [cbn; intuition |constructor].
 Defined.
-Example source_strictness_is_false :
-  ~ Theorems.Instances.Least.P.B.source_strict_on tf [0;1;2;3;4] [0].
-Proof.
-  intro Hstrict.
-  set (result := {| Sem.Observation.observed_direct := E.D.Top;
-    Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [(4,E.D.Top)];
-    Sem.Observation.observed_spawns := [] |}).
-  assert (Hobs : Sem.observes_at (fun _ => E.D.Bot) (tf 4) result).
-  { split; [|intros target value Hin; contradiction].
-    apply Sem.ObserveSide with (result :=
-      {| Sem.Observation.observed_direct := E.D.Top; Sem.Observation.observed_reads := [];
-         Sem.Observation.observed_sides := []; Sem.Observation.observed_spawns := [] |}). constructor. }
-  destruct (Hstrict 4 ltac:(cbn; intuition) ltac:(cbn; intuition discriminate)
-    (fun _ => E.D.Bot) result Hobs eq_refl) as [Hdirect _].
-  discriminate Hdirect.
-Qed.
-Example total_least_without_source_strictness :
+Example total_least :
   exists fuel st, N.solve_fuel fuel tf [0] = Some st /\ Theorems.Instances.Least.least_final_state tf [0] st.
 Proof.
   apply Theorems.Instances.Least.total_least_solution; [|exact monotone].

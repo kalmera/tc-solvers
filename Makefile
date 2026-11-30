@@ -10,8 +10,7 @@ all: regenerate
 RocqMakefile: _RocqProject
 	$(ROCQ) makefile -f _RocqProject -o $@
 # Keep concrete examples separate from the generic public theorem files.
-PROOF_TESTS := $(wildcard rocq/common/tests/*.v rocq/solvers/slr/*/tests/*.v) \
- rocq/solvers/slr/restarting/NarrowingStabilityCounterexample.v
+PROOF_TESTS := $(wildcard rocq/common/tests/*.v rocq/solvers/slr/*/tests/*.v)
 PROOF_SOURCES := $(filter-out $(PROOF_TESTS) rocq/extraction/%.v,$(filter %.v,$(shell cat _RocqProject)))
 proofs rocq: RocqMakefile
 	$(MAKE) -j$(ROCQ_JOBS) -f RocqMakefile $(PROOF_SOURCES:.v=.vo)

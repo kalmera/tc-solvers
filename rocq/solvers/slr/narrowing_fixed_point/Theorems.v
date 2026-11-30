@@ -1,9 +1,9 @@
 From Stdlib Require Import List.
 From TcSolvers Require Export common.Assumptions common.BoxUpdate common.FiniteHeight
   common.instances.Chain
-  solvers.slr.narrowing_fixed_point.Proofs
-  solvers.slr.narrowing_fixed_point.PartialLeastness
-  solvers.slr.narrowing_fixed_point.Precision.
+  solvers.slr.narrowing_fixed_point.proofs.Proofs
+  solvers.slr.narrowing_fixed_point.proofs.PartialLeastness
+  solvers.slr.narrowing_fixed_point.proofs.Precision.
 Set Implicit Arguments.
 
 (** Public correctness, leastness, fallback avoidance, and narrowing fixedness. *)

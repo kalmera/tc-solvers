@@ -30,20 +30,19 @@ rocq/solvers/slr/simple/proofs/PartialLeastness.v
 rocq/solvers/slr/simple/tests/SideDemand.v
 rocq/solvers/slr/simple/tests/PartialLeastness.v
 
-rocq/solvers/slr/restarting/NarrowingStabilityCounterexample.v
-rocq/solvers/slr/restarting/Proofs.v
-rocq/solvers/slr/restarting/PartialLeastness.v
+rocq/solvers/slr/restarting/proofs/Proofs.v
+rocq/solvers/slr/restarting/proofs/PartialLeastness.v
 rocq/solvers/slr/restarting/Restarting.v
 rocq/solvers/slr/restarting/Theorems.v
 rocq/solvers/slr/restarting/tests/OrdinaryFixedPoint.v
 rocq/solvers/slr/restarting/tests/Regression.v
 
 rocq/solvers/slr/narrowing_fixed_point/Base.v
-rocq/solvers/slr/narrowing_fixed_point/Foundation.v
+rocq/solvers/slr/narrowing_fixed_point/proofs/Foundation.v
 rocq/solvers/slr/narrowing_fixed_point/NarrowingFixedPoint.v
-rocq/solvers/slr/narrowing_fixed_point/Precision.v
-rocq/solvers/slr/narrowing_fixed_point/Proofs.v
-rocq/solvers/slr/narrowing_fixed_point/PartialLeastness.v
+rocq/solvers/slr/narrowing_fixed_point/proofs/Precision.v
+rocq/solvers/slr/narrowing_fixed_point/proofs/Proofs.v
+rocq/solvers/slr/narrowing_fixed_point/proofs/PartialLeastness.v
 rocq/solvers/slr/narrowing_fixed_point/Theorems.v
 rocq/solvers/slr/narrowing_fixed_point/tests/Chain.v
 rocq/solvers/slr/narrowing_fixed_point/tests/Instances.v

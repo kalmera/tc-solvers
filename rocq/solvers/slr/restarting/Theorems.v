@@ -2,7 +2,7 @@ From Stdlib Require Import List.
 From TcSolvers Require Export common.Assumptions common.BoxUpdate common.FiniteHeight
   common.instances.Chain
   solvers.slr.common.DiscoveryOrderLaws
-  solvers.slr.restarting.Proofs solvers.slr.restarting.PartialLeastness.
+  solvers.slr.restarting.proofs.Proofs solvers.slr.restarting.proofs.PartialLeastness.
 Set Implicit Arguments.
 
 (** Public correctness, leastness, and ordinary-system precision results.

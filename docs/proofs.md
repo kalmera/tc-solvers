@@ -130,8 +130,7 @@ module changes and before merging. It checks compiled libraries separately
 from ordinary compilation and can be run manually when needed.
 
 Restarting's internal narrowing-stability proof supports the public no-fallback
-theorem. The fixed-rank counterexample explains why the public theorem uses
-first-discovery ranking.
+theorem, whose public instance uses first-discovery ranking.
 
 The shared semantic comparison argument is in `common/PartialBounds.v`.
 Each solver's `PartialLeastness.v` connects it to the machine's numerical

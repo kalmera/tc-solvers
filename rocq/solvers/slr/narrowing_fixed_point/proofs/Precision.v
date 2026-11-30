@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool Lia.
 From TcSolvers Require Import common.Assumptions common.BoxUpdate
-  solvers.slr.narrowing_fixed_point.Proofs.
+  solvers.slr.narrowing_fixed_point.proofs.Proofs.
 Import ListNotations.
 Set Implicit Arguments.
 

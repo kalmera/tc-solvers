@@ -1,7 +1,7 @@
 From Stdlib Require Import List Bool Lia Arith.PeanoNat Arith.Wf_nat Sorting.Sorted.
 From TcSolvers Require Import common.Assumptions common.SolverSpecifications
   solvers.slr.common.DiscoveryOrderLaws
-  solvers.slr.narrowing_fixed_point.Foundation
+  solvers.slr.narrowing_fixed_point.proofs.Foundation
   solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 Import ListNotations.
 Set Implicit Arguments.

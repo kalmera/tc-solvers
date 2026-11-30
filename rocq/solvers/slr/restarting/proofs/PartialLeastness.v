@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool.
 From TcSolvers Require Import common.Assumptions common.PartialBounds common.FiniteHeight
-  solvers.slr.common.DiscoveryOrderLaws solvers.slr.restarting.Proofs.
+  solvers.slr.common.DiscoveryOrderLaws solvers.slr.restarting.proofs.Proofs.
 Import ListNotations.
 Set Implicit Arguments.
 
