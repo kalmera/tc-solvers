@@ -29,7 +29,6 @@ rocq/solvers/slr/restarting/Restarting.v
 rocq/solvers/slr/restarting/Theorems.v
 rocq/solvers/slr/restarting/tests/OrdinaryFixedPoint.v
 rocq/solvers/slr/restarting/tests/Regression.v
-rocq/solvers/slr/narrowing_fixed_point/Base.v
 rocq/solvers/slr/narrowing_fixed_point/proofs/Foundation.v
 rocq/solvers/slr/narrowing_fixed_point/NarrowingFixedPoint.v
 rocq/solvers/slr/narrowing_fixed_point/proofs/Precision.v

@@ -67,7 +67,7 @@ End Restarting.
 Module Narrowing.
   Module C.
     Include TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Correctness
-      Chain.V Chain.D Chain.U Chain.S Chain.M Base.AllEnabledFeatures
+      Chain.V Chain.D Chain.U Chain.S Chain.M Core.AllEnabledFeatures
       Chain.DL Chain.UL Chain.SL Chain.ML.
   End C.
   Module E := Chain.

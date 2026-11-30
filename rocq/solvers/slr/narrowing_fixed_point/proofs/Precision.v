@@ -1,3 +1,4 @@
+From TcSolvers Require Import solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 From Stdlib Require Import List Bool Lia.
 From TcSolvers Require Import common.Specification common.BoxUpdate
   solvers.slr.narrowing_fixed_point.proofs.Proofs.
@@ -11,7 +12,7 @@ Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
 Module U := OneBoxUpdate V D WN.
 Module WithLaws (DL : DOMAIN_LAWS D) (WNL : WIDEN_NARROW_LAWS D WN)
   (WS : WIDEN_STABILITY D WN) (UL : UPDATE_LAWS V D U).
-Module WithCollections (S : SET V) (M : MAP V) (Features : Base.FEATURES)
+Module WithCollections (S : SET V) (M : MAP V) (Features : Core.FEATURES)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 Module P := Proofs.Make V D U S M Features DL UL SL ML.
 Module B := P.B.
@@ -1335,7 +1336,7 @@ Proof.
   - right; exists root, base; split; [exact Hbase |eapply wave_publication; eauto].
   - destruct (S.mem target (R.frame_current_targets fr)) eqn:Hmem.
     + assert (Heq : R.continue_dead (N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target) fr direct target rest k changed = B.configuration st (R.RunDead fr direct rest k)).
-      { unfold P.step, N.next_config, N.next_repaired in Hstep; cbn [B.configuration R.cfg_control R.cfg_state] in Hstep; rewrite Hmem in Hstep; injection Hstep as Heq; symmetry; exact Heq. }
+      { unfold P.step, N.next_config in Hstep; cbn [B.configuration R.cfg_control R.cfg_state] in Hstep; rewrite Hmem in Hstep; injection Hstep as Heq; symmetry; exact Heq. }
       rewrite Heq; right; exists root, base; split; [exact Hbase |constructor; cbn in *; assumption].
     + right; exists root, base; split; [exact Hbase |eapply wave_remove; eauto].
   - cbn [B.configuration R.cfg_state R.cfg_control wave_control] in Hctrl; destruct Hctrl as [Helig [Hcomplete Hstack]].

@@ -78,7 +78,7 @@ End Restarting.
 
 Module Narrowing (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V)
-  (Features : TcSolvers.solvers.slr.narrowing_fixed_point.Base.FEATURES)
+  (Features : TcSolvers.solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.Core.FEATURES)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 Module Public := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Correctness V D U S M Features DL UL SL ML.

@@ -1,3 +1,4 @@
+From TcSolvers Require Import solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 From Stdlib Require Import List Bool.
 From TcSolvers Require Import common.Specification common.JoinUpdate
   solvers.slr.common.DiscoveryOrderLaws
@@ -8,7 +9,7 @@ Set Implicit Arguments.
 (** Strong comparison for the batched machine. Publication and retries preserve
     the candidate-domain invariant of the shared core comparison. *)
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
-  (S : SET V) (M : MAP V) (Features : Base.FEATURES)
+  (S : SET V) (M : MAP V) (Features : Core.FEATURES)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).

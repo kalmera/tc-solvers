@@ -9,7 +9,7 @@ Set Implicit Arguments.
 (** Termination, correctness, and leastness of the narrowing-fixpoint
     machine, using one instance of the core foundation. *)
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
-  (S : SET V) (M : MAP V) (Features : Base.FEATURES)
+  (S : SET V) (M : MAP V) (Features : Core.FEATURES)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 Module Ranks := ListDiscoveryOrder V.
@@ -36,7 +36,7 @@ Module N.
   Proof.
     intros tf [st ctrl] final. unfold R.terminal_state; cbn.
     destruct ctrl; try discriminate.
-    unfold next_config, next_repaired, next_fresh, next_batched, next_precommit;
+    unfold next_config;
       cbn [R.cfg_state R.cfg_control].
     unfold R.next_config; cbn [R.cfg_state R.cfg_control].
     unfold R.queue_peek, R.queue_pop. destruct (R.queue st); congruence.
@@ -174,8 +174,7 @@ Lemma step_view tf before after : step tf before after -> transition tf before a
 Proof.
   destruct before as [st ctrl]; intro H.
   destruct ctrl as [|roots|roots|owner k|fr body k|fr direct pending k|fr direct k|fr k|k].
-  all: unfold step, N.next_config, N.next_repaired, N.next_fresh, N.next_batched,
-    N.next_precommit in H; cbn -[R.next_config N.pending_above N.publish N.retry_current
+  all: unfold step, N.next_config in H; cbn -[R.next_config N.pending_above N.publish N.retry_current
       N.clear_owner N.suspend_commit R.record_side_input R.write_side_contribution] in H.
   all: try solve [apply CoreStep; [exact H |exact I]].
   - cbn [R.next_config] in H. inversion H; subst; apply StartFresh.
@@ -799,7 +798,7 @@ Lemma actual_commit_ready tf st fr direct k after next_fr next_k :
     Some (B.configuration after (R.RunDrain next_fr next_k)) ->
   N.pending_above st (R.frame_owner fr) = None /\ ~ In (R.frame_owner fr) (R.queue st).
 Proof.
-  unfold N.next_config, N.next_repaired, N.next_fresh, N.next_batched, N.next_precommit;
+  unfold N.next_config;
     cbn -[N.pending_above N.suspend_commit N.retry_current R.next_config].
   destruct (N.pending_above st (R.frame_owner fr)) as [[target rest]|] eqn:Hp.
   - unfold N.suspend_commit, B.configuration; discriminate.
@@ -2156,7 +2155,7 @@ Qed.
     generic dispatch-equality proof that forces the kernel to normalize the
     entire machine for every control constructor. *)
 Ltac machine_core :=
-  unfold step, N.next_config, N.next_repaired, N.next_fresh, N.next_batched, N.next_precommit;
+  unfold step, N.next_config;
   cbn -[R.next_config].
 
 Section Evaluation.
@@ -2176,14 +2175,14 @@ Proof.
   - destruct (S.mem target (R.frame_current_targets fr)) eqn:Hcurrent.
     + assert (Hstep : step tf (B.configuration st (R.RunDead fr direct (target::rest) k))
         (B.configuration st (R.RunDead fr direct rest k))).
-      { unfold step, N.next_config, N.next_repaired; cbn; rewrite Hcurrent; reflexivity. }
+      { unfold step, N.next_config; cbn; rewrite Hcurrent; reflexivity. }
       destruct (IH st fr direct k Howner (reachable_advance Hreach Hstep)) as [final Htail].
       exists final; eapply steps_cons; eauto.
     + destruct (R.write_side_contribution st fr target D.bottom) as [next changed] eqn:Hw.
       set (repaired := N.demand_target (N.requeue_source st next (R.frame_owner fr) target) target).
       assert (Hstep : step tf (B.configuration st (R.RunDead fr direct (target::rest) k))
         (R.continue_dead repaired fr direct target rest k changed)).
-      { unfold step, N.next_config, N.next_repaired; cbn -[R.write_side_contribution]; rewrite Hcurrent, Hw; reflexivity. }
+      { unfold step, N.next_config; cbn -[R.write_side_contribution]; rewrite Hcurrent, Hw; reflexivity. }
       pose proof (reachable_advance Hreach Hstep) as Hnext.
       unfold R.continue_dead in Hstep, Hnext.
       destruct changed; [destruct (R.rank_lt repaired (R.frame_owner fr) target && negb (R.is_materialized repaired target)) eqn:Hchild |].
@@ -2341,11 +2340,11 @@ Lemma actual_retry_queued tf st fr direct k :
   step tf (B.configuration st (R.RunCommit fr direct k)) (N.retry_current tf st fr k) ->
   In (R.frame_owner fr) (R.queue st).
 Proof.
-  unfold step, N.next_config, N.next_repaired, N.next_fresh; cbn -[N.pending_above N.retry_current R.next_config].
+  unfold step, N.next_config; cbn -[N.pending_above N.retry_current R.next_config].
   destruct (N.pending_above st (R.frame_owner fr)) as [[target rest]|] eqn:Hp.
   - unfold N.suspend_commit, N.retry_current; discriminate.
   - destruct (R.queue_contains (R.frame_owner fr) (R.queue st)) eqn:Hqueued; [intros _; apply B.contains_spec; exact Hqueued |].
-    unfold N.next_batched, N.next_precommit; cbn -[N.pending_above R.next_config].
+    idtac; cbn -[N.pending_above R.next_config].
     unfold R.next_config; cbn -[R.set_value]; destruct (R.set_value st fr direct); discriminate.
 Qed.
 Theorem next_quiet_round tf roots (finite : Sem.finite_system tf roots) before after owner phase next_phase :
@@ -2782,7 +2781,7 @@ Proof.
     eapply steps_cons; [exact Hstep |eapply steps_append; [exact Hepisode |unfold saved in Htail; rewrite Ho; rewrite Ho in Htail; exact Htail]].
   - assert (Hstep : step tf (B.configuration st (R.Return (R.KAfterSide fr (tf owner) k)))
       (B.configuration (N.clear_owner st owner) (R.RunRhs fr (tf owner) k))).
-    { unfold step, N.next_config, N.next_repaired, N.next_fresh, N.next_batched, N.next_precommit;
+    { unfold step, N.next_config;
       cbn -[N.pending_above N.clear_owner R.next_config]; rewrite Hp; rewrite Ho; reflexivity. }
     exists (N.clear_owner st owner), fr; split; [eapply steps_cons; [exact Hstep |constructor] |].
     split; [exact Ho |]; split; [reflexivity |]; split; [|apply clear_not_queued].

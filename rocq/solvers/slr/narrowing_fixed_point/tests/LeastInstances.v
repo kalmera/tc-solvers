@@ -11,7 +11,7 @@ Module BatchedJoinLeast.
  Module UL := JoinUpdateLaws E.V E.D E.DL E.Height.
  Module UBL := JoinUpdateUpperBoundLaws E.V E.D E.DL.
  Module Solver := Theorems.LeastSolutionMake E.V E.D U E.S E.M
-  Base.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
+  Core.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
  Import Solver.
  Definition tf owner := if E.V.eq_dec owner 0 then
   R.ConstraintSystem.Side 1 E.D.One

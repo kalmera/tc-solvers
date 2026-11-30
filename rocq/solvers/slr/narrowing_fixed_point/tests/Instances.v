@@ -7,7 +7,7 @@ Import ListNotations.
 Module E := Chain.
 
 Module Optimized := NarrowingFixedPoint.Make E.V E.D E.U E.S E.M
-  Base.AllEnabledFeatures E.DL E.UL E.SL E.ML.
+  Core.AllEnabledFeatures.
 
 
 Module After.
@@ -45,7 +45,7 @@ Proof. vm_compute. split; reflexivity. Qed.
 
 Module ReaderWakeupsOnly.
   Module N := NarrowingFixedPoint.Make E.V E.D E.U E.S E.M
-    Base.ReaderWakeupsOnlyFeatures E.DL E.UL E.SL E.ML.
+    Core.ReaderWakeupsOnlyFeatures.
   Module R := N.R.
   Definition tf (owner : E.V.t) : R.ConstraintSystem.rhs :=
     if E.V.eq_dec owner 0 then
@@ -75,7 +75,7 @@ Module SelfDependency.
   Module U := JoinUpdate E.V E.D.
   Module UL := JoinUpdateLaws E.V E.D E.DL E.Height.
   Module N := NarrowingFixedPoint.Make E.V E.D U E.S E.M
-    Base.AllEnabledFeatures E.DL UL E.SL E.ML.
+    Core.AllEnabledFeatures.
   Module R := N.R.
   Definition successor value := match value with
     E.D.Bot => E.D.One | E.D.One => E.D.Two | E.D.Two => E.D.Three
@@ -90,7 +90,7 @@ Module SelfDependency.
     R.sigma_value final 0 = E.D.Top.
   Proof. vm_compute. split; reflexivity. Qed.
   Module Off := NarrowingFixedPoint.Make E.V E.D U E.S E.M
-    Base.ReaderWakeupsOnlyFeatures E.DL UL E.SL E.ML.
+    Core.ReaderWakeupsOnlyFeatures.
   Definition off_tf (_owner : E.V.t) : Off.R.ConstraintSystem.rhs :=
     Off.R.ConstraintSystem.Get 0 (fun value => Off.R.ConstraintSystem.Ret (successor value)).
   Definition off_final := Off.R.cfg_state (Off.run_fuel 200 off_tf (Off.R.initial_config [0])).

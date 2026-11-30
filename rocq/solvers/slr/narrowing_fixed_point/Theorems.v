@@ -1,3 +1,4 @@
+From TcSolvers Require Export solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 From TcSolvers Require Import common.proofs.PublicView.
 From Stdlib Require Import List.
 From TcSolvers Require Export common.Specification common.BoxUpdate common.JoinUpdate
@@ -8,7 +9,7 @@ Set Implicit Arguments.
 
 (** Public correctness, leastness, fallback avoidance, and narrowing fixedness. *)
 Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
-  (S : SET V) (M : MAP V) (Features : Base.FEATURES)
+  (S : SET V) (M : MAP V) (Features : Core.FEATURES)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
   Module Internal := Proofs.Make V D U S M Features DL UL SL ML.

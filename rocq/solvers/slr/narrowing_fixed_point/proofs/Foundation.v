@@ -2,22 +2,22 @@ From Stdlib Require Import List Bool Lia Arith.PeanoNat Sorting.Permutation Sort
 From TcSolvers Require Import common.Specification common.proofs.Semantics common.proofs.Bounds common.JoinUpdate
   common.proofs.State
   solvers.slr.common.DiscoveryOrderLaws
-  solvers.slr.narrowing_fixed_point.Base.
+  solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 
 Import ListNotations.
 Set Implicit Arguments.
 
-(** Core state, rank, credit, and semantic certificates for Base.
+(** Core state, rank, credit, and semantic certificates for Core.
     The batched machine and its public results are proved in Proofs.v. *)
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V) (Ranks : DISCOVERY_ORDER V)
-  (Features : Base.FEATURES)
+  (Features : Core.FEATURES)
   (RL : STABLE_DISCOVERY_ORDER_LAWS V Ranks)
   (RF : FINITE_DISCOVERY_ORDER_LAWS V Ranks RL)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
 
-Module R := Base.Make V D U S M Ranks Features.
+Module R := Core.Make V D U S M Ranks Features.
 Module Syntax := R.ConstraintSystem.
 Module Sem.
   Include Semantics.Make V D Syntax.
