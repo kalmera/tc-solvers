@@ -13,7 +13,7 @@ Set Implicit Arguments.
 Module Simple.
   Module E := Chain.
   Module R := TcSolvers.solvers.slr.simple.tests.Clients.Least.R.
-  Module Sem := TcSolvers.solvers.slr.simple.tests.Clients.Least.Sem.
+  Module Sem := TcSolvers.solvers.slr.simple.tests.Clients.Least.Internal.Sem.
   Module Run := TcSolvers.solvers.slr.simple.tests.Clients.Least.R.
   Module Bounds.
     Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
@@ -92,7 +92,7 @@ Module Simple.
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.simple.tests.Clients.Least.L.Total.solve_fuel_partial_correct
+    exact (@TcSolvers.solvers.slr.simple.tests.Clients.Least.Internal.L.Total.solve_fuel_partial_correct
       100 tf [0] final successful).
   Qed.
 End Simple.
@@ -100,7 +100,7 @@ End Simple.
 Module Restarting.
   Module E := Chain.
   Module R := TcSolvers.solvers.slr.restarting.tests.Clients.Least.R.
-  Module Sem := TcSolvers.solvers.slr.restarting.tests.Clients.Least.Sem.
+  Module Sem := TcSolvers.solvers.slr.restarting.tests.Clients.Least.Internal.Sem.
   Module Run := TcSolvers.solvers.slr.restarting.tests.Clients.Least.R.
   Module Bounds.
     Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
@@ -179,7 +179,7 @@ Module Restarting.
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.restarting.tests.Clients.Least.B.successful_run_partial_correct
+    exact (@TcSolvers.solvers.slr.restarting.tests.Clients.Least.Internal.B.successful_run_partial_correct
       100 tf [0] final successful).
   Qed.
 End Restarting.
@@ -187,7 +187,7 @@ End Restarting.
 Module Narrowing.
   Module E := Chain.
   Module R := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.R.
-  Module Sem := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.Sem.
+  Module Sem := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.Internal.Sem.
   Module Run := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.N.
   Module Bounds.
     Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
@@ -266,7 +266,7 @@ Module Narrowing.
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.P.successful_run_partial_correct
+    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.Internal.P.successful_run_partial_correct
       100 tf [0] final successful).
   Qed.
 End Narrowing.

@@ -432,3 +432,37 @@ End Make.
 Module Type MODEL (V : VAR) (D : DOMAIN) (CS : TREES V D).
   Include Make V D CS.
 End MODEL.
+
+(** Finite executions and the observable contracts of a returned store. *)
+Inductive execution {C : Type} (next : C -> option C) : C -> C -> Prop :=
+| execution_refl : forall c, execution next c c
+| execution_step : forall before after final,
+    next before = Some after -> execution next after final -> execution next before final.
+
+Definition terminates_to {C A : Type} (next : C -> option C)
+  (result : C -> option A) (initial : C) (final : A) : Prop :=
+  exists stopped, execution next initial stopped /\ result stopped = Some final.
+
+Definition avoids_fallback {C P : Type} (next : C -> option C) (initial : C)
+  (owner_phases : C -> list P) (fallback : P) : Prop :=
+  forall c, execution next initial c -> Forall (fun phase => phase <> fallback) (owner_phases c).
+
+Module Type STORED_VALUES (V : VAR) (D : DOMAIN) (M : MAP V).
+  Parameter state : Type.
+  Parameter sigma : state -> M.t D.t.
+End STORED_VALUES.
+
+Module FinalState (V : VAR) (D : DOMAIN) (M : MAP V)
+  (CS : TREES V D) (Model : MODEL V D CS) (Store : STORED_VALUES V D M).
+  Definition state_valuation (final : Store.state) : Model.partial_valuation :=
+    fun x => M.lookup (Store.sigma final) x.
+  Definition solved (final : Store.state) (owner : V.t) : Prop :=
+    Model.defined (state_valuation final) owner.
+  Definition correct_final_state (tf : CS.system) (roots : list V.t) (final : Store.state) : Prop :=
+    Model.post_solution tf roots (state_valuation final).
+  Definition least_final_state (tf : CS.system) (roots : list V.t) (final : Store.state) : Prop :=
+    Model.least_solution tf roots (state_valuation final).
+  Definition narrowing_fixed_with (narrow : D.t -> D.t -> D.t)
+    (input : Store.state -> V.t -> D.t -> D.t) (tf : CS.system) (final : Store.state) : Prop :=
+    Model.narrowing_fixed_with narrow (input final) tf (state_valuation final).
+End FinalState.

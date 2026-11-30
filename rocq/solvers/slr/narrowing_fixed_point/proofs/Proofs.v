@@ -3228,4 +3228,16 @@ Qed.
 
 
 
+Theorem public_semantic_termination tf roots : Sem.finite_support tf roots ->
+  exists final, Specification.terminates_to (N.next_config tf) R.terminal_state
+    (R.initial_config roots) final.
+Proof.
+  intro Hsupport; destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+  destruct (@sufficient_fuel tf roots finite) as [fuel [final Hrun]].
+  exists final, (N.run_fuel fuel tf (R.initial_config roots)); split; [|exact Hrun].
+  clear Hrun; generalize (R.initial_config roots); induction fuel; intro c; cbn; [constructor |].
+  destruct (N.next_config tf c) as [next|] eqn:Hstep;
+    [econstructor; [exact Hstep |apply IHfuel] |constructor].
+Qed.
+
 End Make.

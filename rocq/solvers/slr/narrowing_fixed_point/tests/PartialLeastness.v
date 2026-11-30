@@ -7,7 +7,7 @@ Set Implicit Arguments.
 Module E := Chain.
 Module R := Clients.Least.R.
 Module N := Clients.Least.N.
-Module Sem := Clients.Least.Sem.
+Module Sem := Clients.Least.Internal.Sem.
 
 (** The solved domain is {0,1,2,3}. Excluded owners have non-bottom direct
     results and non-bottom self side effects. The comparison candidate defines
@@ -47,7 +47,7 @@ Proof.
   intros Howner Hobs; destruct owner as [|[|[|[|owner]]]]; [contradiction | | | |]; cbn [tf] in Hobs.
   all: repeat match goal with H : Sem.rhs_observes _ _ |- _ => inversion H; subst; clear H end; reflexivity.
 Qed.
-Lemma monotone : Clients.Least.monotonic_system tf.
+Lemma monotone : Clients.Least.Sem.monotonic_system tf.
 Proof.
   intro owner; destruct owner as [|owner].
   - split.
@@ -61,7 +61,7 @@ Proof.
       constructor; cbn; [exact Hle | |intros x Hin; exact Hin].
       intros target raw [Hside |[]]; inversion Hside; subst.
       exists E.D.Bot; split; [left; reflexivity |apply E.DL.leq_refl].
-  - apply Clients.Least.Core.Bounds.read_free_monotone; intros result Hobs.
+  - apply Clients.Least.Internal.Core.Bounds.read_free_monotone; intros result Hobs.
     exact (@nonroot_read_free (S owner) result ltac:(discriminate) Hobs).
 Qed.
 Example least_successful_result : Clients.Least.least_final_state tf [0] final.

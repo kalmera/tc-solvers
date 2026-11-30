@@ -185,4 +185,22 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
         unfold state_valuation.
         rewrite (proj2 Hvalid read value Hread). reflexivity.
   Qed.
+  Theorem fixed_to_model :
+    (forall final target, R.sigma_value final target = Sem.default_value (state_valuation final) target) ->
+    forall narrow input tf final,
+      narrowing_fixed_with narrow input tf final ->
+      Sem.narrowing_fixed_with narrow (input final) tf (state_valuation final).
+  Proof.
+    intros Hvalue narrow input tf final Hfixed owner value Hlookup.
+    destruct (Hfixed owner (ex_intro _ value Hlookup)) as [[direct [reads [sides Hreplay]]] Hall].
+    split.
+    - destruct (Sem.replay_valid_observation Hreplay) as [result [Hvalid _]].
+      exists result; exact Hvalid.
+    - intros result Hvalid.
+      pose proof (Hall _ _ _ (Sem.valid_observation_replay Hvalid)) as Hbound.
+      assert (Hstored : R.sigma_value final owner = value).
+      { rewrite Hvalue. unfold Sem.default_value. now rewrite Hlookup. }
+      now rewrite Hstored in Hbound.
+  Qed.
+
 End Partial.

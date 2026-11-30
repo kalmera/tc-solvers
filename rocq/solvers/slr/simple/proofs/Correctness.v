@@ -13061,6 +13061,18 @@ Module Make
     exact (@solve_fuel_partial_correct fuel tf roots final Hrun).
   Qed.
 
+Theorem public_semantic_termination tf roots : Sem.finite_support tf roots ->
+  exists final, Specification.terminates_to (R.next_config tf) R.terminal_state
+    (R.initial_config roots) final.
+Proof.
+  intro Hsupport; destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+  destruct (@sufficient_fuel tf roots finite) as [fuel [final Hrun]].
+  exists final, (R.run_fuel fuel tf (R.initial_config roots)); split; [|exact Hrun].
+  clear Hrun; generalize (R.initial_config roots); induction fuel; intro c; cbn; [constructor |].
+  destruct (R.next_config tf c) as [next|] eqn:Hstep;
+    [econstructor; [exact Hstep |apply IHfuel] |constructor].
+Qed.
+
 End Make.
 
 (** The existing first-discovery allocator is already an instance of the

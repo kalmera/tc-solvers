@@ -25,7 +25,7 @@ Proof.
 Qed.
 Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
 Module Public := TcSolvers.solvers.slr.simple.Theorems.LeastSolutionMake V D U S M Ranks RL RF DL UL UBL SL ML.
-Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.Sem.monotonic_system tf ->
   exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
     Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof.
@@ -34,7 +34,7 @@ Proof.
   - unfold Public.R.solve_values_fuel; now rewrite Hrun.
   - exact Hleast.
 Qed.
-Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+Theorem paper_successful_least fuel tf roots values : Public.Sem.monotonic_system tf ->
   Public.R.solve_values_fuel fuel tf roots = Some values ->
   Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.
@@ -60,7 +60,7 @@ Proof.
 Qed.
 Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
 Module Public := TcSolvers.solvers.slr.restarting.Theorems.LeastSolutionMake V D U S M Ranks Features RL RF DL UL UBL SL ML.
-Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.Sem.monotonic_system tf ->
   exists fuel values, Public.R.solve_values_fuel fuel tf roots = Some values /\
     Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof.
@@ -69,7 +69,7 @@ Proof.
   - unfold Public.R.solve_values_fuel; now rewrite Hrun.
   - exact Hleast.
 Qed.
-Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+Theorem paper_successful_least fuel tf roots values : Public.Sem.monotonic_system tf ->
   Public.R.solve_values_fuel fuel tf roots = Some values ->
   Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.
@@ -93,7 +93,7 @@ Proof.
 Qed.
 Module Least (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
 Module Public := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.LeastSolutionMake V D U S M Features DL UL UBL SL ML.
-Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.monotonic_system tf ->
+Theorem paper_total_least tf roots : Public.Sem.finite_support tf roots -> Public.Sem.monotonic_system tf ->
   exists fuel values, Public.N.solve_values_fuel fuel tf roots = Some values /\
     Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof.
@@ -102,7 +102,7 @@ Proof.
   - unfold Public.N.solve_values_fuel; now rewrite Hrun.
   - exact Hleast.
 Qed.
-Theorem paper_successful_least fuel tf roots values : Public.monotonic_system tf ->
+Theorem paper_successful_least fuel tf roots values : Public.Sem.monotonic_system tf ->
   Public.N.solve_values_fuel fuel tf roots = Some values ->
   Public.Sem.least_solution tf roots (fun x => M.lookup values x).
 Proof. exact (@Public.successful_values_least fuel tf roots values). Qed.

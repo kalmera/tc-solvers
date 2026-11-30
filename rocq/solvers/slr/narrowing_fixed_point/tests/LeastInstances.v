@@ -13,6 +13,7 @@ Module BatchedJoinLeast.
  Module Solver := Theorems.LeastSolutionMake E.V E.D U E.S E.M
   Core.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
  Import Solver.
+ Module Sem := Solver.Internal.Sem.
  Definition tf owner := if E.V.eq_dec owner 0 then
   R.ConstraintSystem.Side 1 E.D.One
    (R.ConstraintSystem.Side 2 E.D.Two
@@ -37,7 +38,7 @@ Module BatchedJoinLeast.
   repeat match goal with H : Sem.rhs_observes _ _ |- _ => inversion H;subst;clear H end;
   reflexivity.
  Qed.
- Lemma monotone : Solver.monotonic_system tf.
+ Lemma monotone : Solver.Sem.monotonic_system tf.
  Proof.
   intro owner;split;intros lower upper Hl Hu Hreads;
   pose proof (@observations owner lower upper Hl Hu) as Heq;subst upper.

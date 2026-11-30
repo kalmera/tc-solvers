@@ -52,3 +52,4 @@ rocq/solvers/slr/simple/tests/Clients.v
 rocq/solvers/slr/restarting/tests/Clients.v
 rocq/solvers/slr/narrowing_fixed_point/tests/Clients.v
 rocq/common/proofs/PublicView.v
+rocq/solvers/slr/restarting/proofs/Precision.v

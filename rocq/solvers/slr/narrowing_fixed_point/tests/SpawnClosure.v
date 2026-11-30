@@ -29,9 +29,9 @@ Module Simple.
   Example spawn_closed_result : TcSolvers.solvers.slr.simple.tests.Clients.Correct.correct_final_state tf [0] final.
   Proof. exact (@TcSolvers.solvers.slr.simple.tests.Clients.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
-    TcSolvers.solvers.slr.simple.tests.Clients.Correct.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.simple.tests.Clients.Correct.owner_post_solution tf final 2.
+    TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 2.
   Proof.
-    split; eapply TcSolvers.solvers.slr.simple.tests.Clients.Correct.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
+    split; eapply TcSolvers.solvers.slr.simple.tests.Clients.Correct.Internal.PartialSpec.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
       |exact spawn_closed_result |exact (proj2 spawned_descendants_solved)].
   Qed.
 
@@ -57,9 +57,9 @@ Module Restarting.
   Example spawn_closed_result : TcSolvers.solvers.slr.restarting.tests.Clients.Correct.correct_final_state tf [0] final.
   Proof. exact (@TcSolvers.solvers.slr.restarting.tests.Clients.Correct.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
-    TcSolvers.solvers.slr.restarting.tests.Clients.Correct.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.restarting.tests.Clients.Correct.owner_post_solution tf final 2.
+    TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 1 /\ TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.owner_post_solution tf final 2.
   Proof.
-    split; eapply TcSolvers.solvers.slr.restarting.tests.Clients.Correct.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
+    split; eapply TcSolvers.solvers.slr.restarting.tests.Clients.Correct.Internal.PartialSpec.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
       |exact spawn_closed_result |exact (proj2 spawned_descendants_solved)].
   Qed.
 End Restarting.
@@ -89,9 +89,9 @@ Module Narrowing.
   Example spawn_closed_result : C.correct_final_state tf [0] final.
   Proof. exact (@C.successful_run_correct 300 tf [0] final successful). Qed.
   Example spawned_descendants_satisfied :
-    C.owner_post_solution tf final 1 /\ C.owner_post_solution tf final 2.
+    C.Internal.B.PartialSpec.owner_post_solution tf final 1 /\ C.Internal.B.PartialSpec.owner_post_solution tf final 2.
   Proof.
-    split; eapply C.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
+    split; eapply C.Internal.B.PartialSpec.correct_owner; [exact spawn_closed_result |exact (proj1 spawned_descendants_solved)
       |exact spawn_closed_result |exact (proj2 spawned_descendants_solved)].
   Qed.
 End Narrowing.
