@@ -154,6 +154,57 @@ Module WithCore (V : VAR) (D : DOMAIN) (U : UPDATE V D)
     | _ => next_repaired tf c
     end.
 
+  Definition next_config_flat tf (c : R.config) :=
+    let st := R.cfg_state c in
+    match R.cfg_control c with
+    | R.StartEpisode owner k =>
+        R.next_config tf {| R.cfg_state := clear_owner st owner;
+                            R.cfg_control := R.StartEpisode owner k |}
+    | R.RunRhs fr (R.ConstraintSystem.Side target raw body) k =>
+        let '(next_fr, _) := R.record_side_input fr target raw in
+        Some {| R.cfg_state := R.observe st target;
+                R.cfg_control := R.RunRhs next_fr body k |}
+    | R.RunDead fr direct [] k =>
+        Some {| R.cfg_state := R.publish_targets
+          (publish (S.elements (R.frame_current_targets fr)) st fr) fr;
+          R.cfg_control := R.RunCommit fr direct k |}
+    | R.RunDead fr direct (target :: rest) k =>
+        if S.mem target (R.frame_current_targets fr) then
+          Some {| R.cfg_state := st; R.cfg_control := R.RunDead fr direct rest k |}
+        else let '(next, changed) := R.write_side_contribution st fr target D.bottom in
+          Some (R.continue_dead
+            (demand_target (requeue_source st next (R.frame_owner fr) target) target)
+            fr direct target rest k changed)
+    | R.RunCommit fr direct k =>
+        match pending_above st (R.frame_owner fr) with
+        | Some (target, rest) => Some (suspend_commit tf st fr k target rest)
+        | None => if R.queue_contains (R.frame_owner fr) (R.queue st)
+                  then Some (retry_current tf st fr k)
+                  else R.next_config tf c
+        end
+    | R.Return (R.KAfterSide fr body k) =>
+        match pending_above st (R.frame_owner fr) with
+        | Some (target, rest) => Some (suspend_commit tf st fr k target rest)
+        | None => R.next_config tf
+            {| R.cfg_state := clear_owner st (R.frame_owner fr);
+               R.cfg_control := R.Return (R.KAfterSide fr body k) |}
+        end
+    | _ => R.next_config tf c
+    end.
+
+  Lemma next_config_flat_equal tf c : next_config_flat tf c = next_config tf c.
+  Proof.
+    destruct c as [st ctrl]; destruct ctrl as
+      [|roots|roots|owner k|fr body k|fr direct pending k|fr direct k|fr k|k];
+      unfold next_config_flat, next_config, next_repaired, next_fresh,
+        next_batched, next_precommit;
+      cbn -[R.next_config pending_above publish retry_current clear_owner
+        suspend_commit R.record_side_input R.write_side_contribution]; try reflexivity.
+    - destruct (pending_above st (R.frame_owner fr)) as [[target rest]|]; [reflexivity |].
+      destruct (R.queue_contains (R.frame_owner fr) (R.queue st)); reflexivity.
+    - destruct k; cbn -[R.next_config pending_above clear_owner suspend_commit]; try reflexivity.
+  Qed.
+
   Fixpoint run_fuel fuel tf c :=
     match fuel with
     | 0 => c
