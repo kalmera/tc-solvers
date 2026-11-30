@@ -101,18 +101,7 @@ Module Ordinary.
   Qed.
   Definition constant_final := P.R.cfg_state (P.R.run_fuel 128 controlled_constant (P.R.initial_config [0])).
 End Ordinary.
-Module ReaderWakeups.
-  Module Q := Clients.OrdinaryReaderWakeups.
-  Module P := Q.Internal.Internal.
-  Definition controlled_constant owner : P.Syntax.rhs :=
-    match owner with
-    | 0 => P.Syntax.Get 1 (fun _ => P.Syntax.Ret E.D.One)
-    | 1 => P.Syntax.Get 0 (fun _ => P.Syntax.Ret E.D.One)
-    | _ => P.Syntax.Ret E.D.Bot
-    end.
 
-  Definition constant_final := P.R.cfg_state (P.R.run_fuel 128 controlled_constant (P.R.initial_config [0])).
-End ReaderWakeups.
 
 (** The RHS has no direct self-read. The higher owner controls it, while slow
     narrowing needs several owner recomputations to reach One. *)
@@ -122,16 +111,11 @@ Proof. vm_compute; reflexivity. Qed.
 Example ordinary_recomputation_fixed_value :
   Ordinary.P.R.sigma_value Ordinary.constant_final 0 = E.D.One.
 Proof. vm_compute; reflexivity. Qed.
-Example reader_wakeups_terminate :
-  ReaderWakeups.P.R.solve_fuel 128 ReaderWakeups.controlled_constant [0] = Some ReaderWakeups.constant_final.
-Proof. vm_compute; reflexivity. Qed.
-Example reader_wakeups_can_stop_before_fixedness :
-  ReaderWakeups.P.R.sigma_value ReaderWakeups.constant_final 0 = E.D.Top /\
-  E.WN.narrow (ReaderWakeups.P.R.sigma_value ReaderWakeups.constant_final 0) E.D.One = E.D.Three.
-Proof. vm_compute; split; reflexivity. Qed.
+
+
 
 Example ordinary_result_narrowing_fixed :
-  Ordinary.Q.narrowing_fixed Ordinary.controlled_constant Ordinary.constant_final.
+  Ordinary.Q.Spec.narrowing_fixed_with E.WN.narrow (fun _ _ direct => direct) Ordinary.controlled_constant Ordinary.constant_final.
 Proof.
   eapply Ordinary.Q.successful_run_fixed; [reflexivity |apply Ordinary.controlled_constant_monotone |
     apply Ordinary.controlled_constant_pure |exact ordinary_recomputation_terminates].

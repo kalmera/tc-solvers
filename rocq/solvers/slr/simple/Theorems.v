@@ -1,7 +1,7 @@
 From TcSolvers Require Export common.Specification solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.simple.Simple.
 From TcSolvers Require Import common.proofs.PublicView
-  solvers.slr.simple.proofs.Correctness solvers.slr.simple.proofs.PartialLeastness.
+  solvers.slr.simple.proofs.Correctness solvers.slr.simple.proofs.Leastness.
 Set Implicit Arguments.
 
 Module Make
@@ -64,7 +64,7 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
-  Module Internal := PartialLeastness.Make V D U S M Rk RL RF DL UL UBL SL ML.
+  Module Internal := Leastness.Make V D U S M Rk RL RF DL UL UBL SL ML.
   Module R := Internal.R.
   Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
   Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.L.Total.Store.

@@ -1,6 +1,5 @@
 From Stdlib Require Import List Bool.
 From TcSolvers Require Export
-  common.Interfaces
   common.Specification
   solvers.slr.common.Monadic
   solvers.slr.common.DiscoveryOrder.

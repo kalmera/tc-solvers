@@ -5,9 +5,8 @@ From TcSolvers Require Import common.Specification common.proofs.Bounds common.J
 Import ListNotations.
 Set Implicit Arguments.
 
-(** Comparison with arbitrary partial post-solutions. The numerical primitive
-    bounds are reused from the legacy proof; its fixed-support and
-    source-strictness theorems are not premises of this comparison. *)
+(** Comparison with arbitrary partial post-solutions, using the numerical
+    primitive bounds together with candidate-domain closure. *)
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (S : SET V) (M : MAP V) (Rk : DISCOVERY_ORDER V)
   (RL : STABLE_DISCOVERY_ORDER_LAWS V Rk)

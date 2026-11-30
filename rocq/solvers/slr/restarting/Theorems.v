@@ -1,7 +1,7 @@
 From TcSolvers Require Export common.Specification solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.restarting.Restarting.
 From TcSolvers Require Import common.proofs.PublicView
-  solvers.slr.restarting.proofs.Proofs solvers.slr.restarting.proofs.PartialLeastness solvers.slr.restarting.proofs.Precision.
+  solvers.slr.restarting.proofs.Proofs solvers.slr.restarting.proofs.Leastness solvers.slr.restarting.proofs.Precision.
 Set Implicit Arguments.
 
 Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
@@ -62,7 +62,7 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
-  Module Internal := PartialLeastness.Make V D U S M Ranks Features RL RF DL UL UBL SL ML.
+  Module Internal := Leastness.Make V D U S M Ranks Features RL RF DL UL UBL SL ML.
   Module R := Internal.R.
   Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
   Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.B.Store.
@@ -97,16 +97,15 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
       Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
       Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.Internal.Store.
       Include Spec.
-      Definition narrowing_fixed := Spec.narrowing_fixed_with WN.narrow
-        (fun _ _ direct => direct).
       Theorem successful_run_fixed : Features.recompute_controlled = true ->
         forall fuel tf roots final, Sem.monotonic_system tf ->
         Sem.no_side_effects tf ->
-        R.solve_fuel fuel tf roots = Some final -> narrowing_fixed tf final.
+        R.solve_fuel fuel tf roots = Some final -> Spec.narrowing_fixed_with WN.narrow
+          (fun _ _ direct => direct) tf final.
       Proof.
         intros Hon fuel tf roots final Hmono Hpure Hrun.
         eapply Internal.Spec.fixed_to_model; [intros; reflexivity |].
-        exact (@Internal.successful_run_fixed_unbounded fuel tf roots final Hon Hmono Hpure Hrun).
+        exact (@Internal.successful_run_fixed fuel tf roots final Hon Hmono Hpure Hrun).
       Qed.
       Theorem ordinary_avoids_fallback tf roots :
         Sem.monotonic_system tf ->
@@ -119,7 +118,8 @@ Module OrdinaryFixedPointMake (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
         Sem.monotonic_system tf ->
         Sem.no_side_effects tf ->
         exists fuel final, R.solve_fuel fuel tf roots = Some final /\
-          correct_final_state tf roots final /\ narrowing_fixed tf final.
+          correct_final_state tf roots final /\ Spec.narrowing_fixed_with WN.narrow
+          (fun _ _ direct => direct) tf final.
       Proof.
         intros Hon Hsupport Hmono Hpure.
         destruct (@Internal.total_fixed tf roots Hon Hsupport Hmono Hpure)

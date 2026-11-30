@@ -18,6 +18,4 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.restarting.Theo
   Module FixedLaws := Fixed.WithLaws IE.DL IE.WNL FixedUL.
   Module Ordinary := FixedLaws.WithCollections IE.S IE.M Restarting.AllEnabledFeatures
     IE.SL IE.ML.
-  Module OrdinaryReaderWakeups := FixedLaws.WithCollections IE.S IE.M
-    Restarting.ReaderWakeupsOnlyFeatures IE.SL IE.ML.
 

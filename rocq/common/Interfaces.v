@@ -2,7 +2,7 @@ From Stdlib Require Import List.
 
 Set Implicit Arguments.
 
-(** Computational interfaces only.  Proof contracts live under [proofs/]. *)
+(** Computational interfaces only.  The mathematical contracts are in [Specification.v]. *)
 
 Module Type VAR.
   Parameter t : Type.
@@ -41,12 +41,3 @@ Module Type MAP (V : VAR).
   Parameter update : forall {A : Type}, t A -> V.t -> A -> t A.
   Parameter values : forall {A : Type}, t A -> list A.
 End MAP.
-
-Module Type QUEUE (V : VAR) (O : ORDER V).
-  Parameter t : Type.
-  Parameter empty : unit -> t.
-  Parameter insert : V.t -> t -> t.
-  Parameter insert_all : list V.t -> t -> t.
-  Parameter peek_max : t -> option V.t.
-  Parameter pop_max : t -> option (V.t * t).
-End QUEUE.

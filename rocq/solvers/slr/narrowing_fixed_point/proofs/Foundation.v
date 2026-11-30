@@ -1046,34 +1046,7 @@ Inductive bounded_rhs (upper : V.t -> D.t) (owner : V.t) : Syntax.rhs -> Prop :=
 Lemma observation_total values body : exists result, Sem.observes_at values body result.
 Proof. apply Sem.observes_at_exists. Qed.
 
-Definition bounded_observations upper owner body :=
-  forall result, Sem.rhs_observes body result ->
-  Sem.prefix_reads_below upper (Sem.observed_reads result) ->
-  D.leq (Sem.observed_direct result) (upper owner) = true /\
-  Sem.valuation_side_effects_below upper (Sem.observed_sides result).
 
-Lemma bounded_observations_code upper owner body :
-  bounded_observations upper owner body -> bounded_rhs upper owner body.
-Proof.
-  induction body as [direct |target next IH |target raw next IH |target next IH]; intro H.
-  - apply BoundedRet.
-    assert (Hr : Sem.prefix_reads_below upper []) by (intros x value Hin; contradiction).
-    exact (proj1 (H _ (Sem.ObserveRet direct) Hr)).
-  - constructor; intros value Hvalue; apply IH.
-    intros result Hobs Hreads.
-    apply (H _ (@Sem.ObserveGet target value next result Hobs)).
-    intros x observed [Heq |Hin]; [inversion Heq; subst; exact Hvalue |eauto].
-  - constructor.
-    + destruct (observation_total upper next) as [result [Hobs Hreads]].
-      assert (Hbelow : Sem.prefix_reads_below upper (Sem.observed_reads result)).
-      { intros x value Hin; rewrite (Hreads x value Hin); apply DL.leq_refl. }
-      exact (proj2 (H _ (@Sem.ObserveSide target raw next result Hobs) Hbelow) target raw (or_introl eq_refl)).
-    + apply IH; intros result Hobs Hreads.
-      destruct (H _ (@Sem.ObserveSide target raw next result Hobs) Hreads) as [Hdirect Hsides].
-      split; [exact Hdirect |intros x value Hin; apply Hsides; right; exact Hin].
-  - constructor; apply IH; intros result Hobs Hreads.
-    exact (H _ (@Sem.ObserveSpawn target next result Hobs) Hreads).
-Qed.
 
 
 

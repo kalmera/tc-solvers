@@ -21,8 +21,8 @@ Module Type TRANSFER (V : VAR) (D : DOMAIN).
   Parameter rhs_dependencies_monotone rhs_effects_monotone : rhs -> Prop.
 End TRANSFER.
 
-(** Legacy state contract for internal proofs and legacy interfaces.
-    The public contract is [Partial]. Side bounds here use a bottom-defaulting
+(** Replay certificates used by the internal correctness proofs.
+    Side bounds here use a bottom-defaulting
     lookup and do not require side targets to be materialized. *)
 Module Make (V : VAR) (D : DOMAIN) (M : MAP V)
   (Transfer : TRANSFER V D)
@@ -97,7 +97,7 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
   Definition least_final_state (tf : CS.system) (roots : list V.t)
     (final : R.state) : Prop := least_solution tf roots (state_valuation final).
 
-  Module LegacyTransfer.
+  Module ReplayTransfer.
     Definition rhs := CS.rhs.
     Definition observation := Sem.observation.
     Definition observed_sides := Sem.observed_sides.
@@ -107,13 +107,13 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
     Definition rhs_eval_with := Sem.rhs_eval_with.
     Definition rhs_dependencies_monotone := Sem.rhs_dependencies_monotone.
     Definition rhs_effects_monotone := Sem.rhs_effects_monotone.
-  End LegacyTransfer.
-  Module Legacy := Make V D M LegacyTransfer R.
+  End ReplayTransfer.
+  Module Certificate := Make V D M ReplayTransfer R.
 
-  Definition monotonic_system := Legacy.monotonic_system.
-  Definition no_side_effects := Legacy.no_side_effects.
-  Definition replay := Legacy.replay.
-  Definition narrowing_fixed_with := Legacy.narrowing_fixed_with.
+  Definition monotonic_system := Certificate.monotonic_system.
+  Definition no_side_effects := Certificate.no_side_effects.
+  Definition replay := Certificate.replay.
+  Definition narrowing_fixed_with := Certificate.narrowing_fixed_with.
 
   Definition owner_post_solution (tf : CS.system) (final : R.state) (owner : V.t) : Prop :=
     exists owner_value, state_valuation final owner = Some owner_value /\
@@ -146,11 +146,11 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
 
   (** Numerical replay correctness becomes the paper contract once the solver
       supplies side-target materialization. All semantic relations are shared. *)
-  Theorem of_legacy :
+  Theorem of_replay :
     (forall final target, R.sigma_value final target =
       Sem.default_value (state_valuation final) target) ->
     forall tf roots final,
-      Legacy.correct_final_state tf roots final -> side_targets_defined tf final ->
+      Certificate.correct_final_state tf roots final -> side_targets_defined tf final ->
       correct_final_state tf roots final.
   Proof.
     intros Hlookup tf roots final [Hroots Howners] Hclosed.

@@ -1930,7 +1930,7 @@ Qed.
 Theorem successful_run_partial_correct fuel tf roots final :
   N.solve_fuel fuel tf roots = Some final -> B.PartialSpec.correct_final_state tf roots final.
 Proof.
-  intro Hrun; eapply B.PartialSpec.of_legacy.
+  intro Hrun; eapply B.PartialSpec.of_replay.
   - intros st x; reflexivity.
   - exact (@successful_run_correct fuel tf roots final Hrun).
   - exact (@successful_side_targets_defined fuel tf roots final Hrun).

@@ -1,7 +1,7 @@
 From TcSolvers Require Export common.Specification solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.
 From TcSolvers Require Import common.proofs.PublicView
-  solvers.slr.narrowing_fixed_point.proofs.Proofs solvers.slr.narrowing_fixed_point.proofs.PartialLeastness solvers.slr.narrowing_fixed_point.proofs.Precision.
+  solvers.slr.narrowing_fixed_point.proofs.Proofs solvers.slr.narrowing_fixed_point.proofs.Leastness solvers.slr.narrowing_fixed_point.proofs.Precision.
 Set Implicit Arguments.
 
 Module Correctness (V : VAR) (D : DOMAIN) (U : UPDATE V D)
@@ -57,7 +57,7 @@ Module LeastSolutionMake (V : VAR) (D : DOMAIN) (U : UPDATE V D)
   (DL : DOMAIN_LAWS D) (UL : UPDATE_LAWS V D U)
   (UBL : UPPER_BOUND_UPDATE_LAWS V D U)
   (SL : SET_LAWS V S) (ML : MAP_LAWS V M).
-  Module Internal := PartialLeastness.Make V D U S M Features DL UL UBL SL ML.
+  Module Internal := Leastness.Make V D U S M Features DL UL UBL SL ML.
   Module R := Internal.R.
   Module N := Internal.N.
   Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
@@ -95,11 +95,10 @@ Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
       Module Sem := PublicView.Make V D R.ConstraintSystem Internal.Sem.
       Module Spec := Specification.FinalState V D M R.ConstraintSystem Sem Internal.B.Store.
       Include Spec.
-      Definition narrowing_fixed := Spec.narrowing_fixed_with WN.narrow
-        (fun final owner direct => D.join direct (R.aggregate final owner)).
       Theorem successful_run_fixed : Features.recompute_controlled = true ->
         forall fuel tf roots final, Sem.monotonic_system tf ->
-        N.solve_fuel fuel tf roots = Some final -> narrowing_fixed tf final.
+        N.solve_fuel fuel tf roots = Some final -> Spec.narrowing_fixed_with WN.narrow
+          (fun final owner direct => D.join direct (R.aggregate final owner)) tf final.
       Proof.
         intros Hon fuel tf roots final Hmono Hrun.
         eapply Internal.Spec.fixed_to_model; [intros; reflexivity |].
@@ -114,10 +113,11 @@ Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
         Features.recompute_controlled = true -> Sem.finite_support tf roots ->
         Sem.monotonic_system tf ->
         exists fuel final, N.solve_fuel fuel tf roots = Some final /\
-          correct_final_state tf roots final /\ narrowing_fixed tf final.
+          correct_final_state tf roots final /\ Spec.narrowing_fixed_with WN.narrow
+          (fun final owner direct => D.join direct (R.aggregate final owner)) tf final.
       Proof.
-        intros Hon Hsupport Hmono .
-        destruct (@Internal.total_correct_and_fixed tf roots Hon Hsupport Hmono )
+        intros Hon Hsupport Hmono.
+        destruct (@Internal.total_correct_and_fixed tf roots Hon Hsupport Hmono)
           as [fuel [final [Hrun [Hcorrect _]]]].
         exists fuel, final; split; [exact Hrun |split; [exact Hcorrect |]].
         eapply successful_run_fixed; eauto.

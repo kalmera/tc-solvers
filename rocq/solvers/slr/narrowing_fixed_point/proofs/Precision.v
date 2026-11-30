@@ -35,7 +35,6 @@ Module Sem.
   Definition observes_at_deterministic := P.B.observation_unique.
 End Sem.
 Module O := Sem.
-Module LegacySpec := P.Spec.
 Module Spec := P.B.PartialSpec.
 Include Spec.
 Definition values_descend before after := forall target,
@@ -1674,17 +1673,6 @@ Proof.
   intro Hsupport; destruct (sufficient_fuel Hsupport) as [fuel [final Hrun]].
   exists fuel, final; split; [exact Hrun |exact (@successful_run_correct fuel tf roots final Hrun)].
 Qed.
-
-(** Concrete-instance precision aliases. *)
-Theorem successful_run_fixedpoint : Features.recompute_controlled = true ->
-  forall fuel tf roots final, N.solve_fuel fuel tf roots = Some final ->
-  monotonic_system tf -> narrowing_fixed tf final.
-Proof. intros Hon fuel tf roots final Hrun Hmono; eapply successful_run_fixed; eauto. Qed.
-Definition public_reachable_no_fallback := reachable_no_fallback.
-Module E.
-  Definition reachable_no_fallback := public_reachable_no_fallback.
-End E.
-
 
 Fixpoint suspended_phase_values (k : R.continuation) : list U.phase :=
   match k with

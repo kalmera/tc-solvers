@@ -43,33 +43,7 @@ Example no_self_read_owner_is_fixed :
     After.R.sigma_value After.final 0.
 Proof. vm_compute. split; reflexivity. Qed.
 
-Module ReaderWakeupsOnly.
-  Module N := NarrowingFixedPoint.Make E.V E.D E.U E.S E.M
-    Core.ReaderWakeupsOnlyFeatures.
-  Module R := N.R.
-  Definition tf (owner : E.V.t) : R.ConstraintSystem.rhs :=
-    if E.V.eq_dec owner 0 then
-      R.ConstraintSystem.Get 1 (fun _ => R.ConstraintSystem.Ret E.D.One)
-    else R.ConstraintSystem.Get 0 (fun _ => R.ConstraintSystem.Ret E.D.Bot).
-  Definition final := R.cfg_state (N.run_fuel 200 tf (R.initial_config [0])).
-  Fixpoint completed_owners fuel (c : R.config) : list E.V.t :=
-    match fuel with
-    | 0 => []
-    | S rest =>
-        let current := match R.cfg_control c with
-          R.RunRhs fr (R.ConstraintSystem.Ret _) _ => [R.frame_owner fr] | _ => [] end in
-        match N.next_config tf c with
-        | Some next => current ++ completed_owners rest next | None => current end
-    end.
-  Example fewer_evaluations :
-    N.solve_fuel 200 tf [0] = Some final /\
-    completed_owners 200 (R.initial_config [0]) = [1;0;1].
-  Proof. vm_compute. split; reflexivity. Qed.
-  Example fixedness_requires_recomputation :
-    R.sigma_value final 0 = E.D.Top /\
-    E.WN.narrow (R.sigma_value final 0) E.D.One <> R.sigma_value final 0.
-  Proof. vm_compute. split; [reflexivity |discriminate]. Qed.
-End ReaderWakeupsOnly.
+
 
 Module SelfDependency.
   Module U := JoinUpdate E.V E.D.

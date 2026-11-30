@@ -13045,7 +13045,7 @@ Module Make
   Theorem solve_fuel_partial_correct : forall fuel tf roots final,
     R.solve_fuel fuel tf roots = Some final -> PartialSpec.correct_final_state tf roots final.
   Proof.
-    intros fuel tf roots final Hrun. eapply PartialSpec.of_legacy.
+    intros fuel tf roots final Hrun. eapply PartialSpec.of_replay.
     - intros st target. reflexivity.
     - exact (@solve_fuel_spawn_correct fuel tf roots final Hrun).
     - exact (@solve_fuel_side_targets_defined fuel tf roots final Hrun).

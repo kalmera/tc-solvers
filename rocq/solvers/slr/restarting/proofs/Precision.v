@@ -67,20 +67,12 @@ Module Make (V : VAR) (D : DOMAIN) (WN : WIDEN_NARROW D).
       Definition avoids_fallback (tf : R.ConstraintSystem.system) (roots : list V.t) :=
         forall c, Sem.steps tf (R.initial_config roots) c -> control_avoids_fallback (R.cfg_control c).
       (** Fallback avoidance and narrowing fixedness for finite ordinary systems. *)
-      Theorem ordinary_avoids_fallback : forall tf roots,
-        Sem.finite_system tf roots -> monotonic_system tf -> no_side_effects tf -> avoids_fallback tf roots.
-      Proof. intros tf roots _; exact (@Internal.ordinary_avoids_fallback discovery phases tf roots). Qed.
-      Theorem successful_run_fixed : Features.recompute_controlled = true ->
-        forall fuel tf roots final, Sem.finite_system tf roots -> monotonic_system tf -> no_side_effects tf ->
-        R.solve_fuel fuel tf roots = Some final -> narrowing_fixed tf final.
-      Proof.
-        intros Hon fuel tf roots final _; exact (@Internal.successful_run_fixed discovery phases WN.narrow
-          WNL.narrow_lower WNL.narrow_upper update_narrow fuel tf roots final Hon).
-      Qed.
+
+
       (** Fallback avoidance and successful-run fixedness also hold without
           a finite-system premise. *)
-      Definition ordinary_avoids_fallback_unbounded := @Internal.ordinary_avoids_fallback discovery phases.
-      Definition successful_run_fixed_unbounded := @Internal.successful_run_fixed discovery phases WN.narrow
+      Definition ordinary_avoids_fallback := @Internal.ordinary_avoids_fallback discovery phases.
+      Definition successful_run_fixed := @Internal.successful_run_fixed discovery phases WN.narrow
         WNL.narrow_lower WNL.narrow_upper update_narrow.
       Theorem total_fixed tf roots : Features.recompute_controlled = true ->
         Sem.finite_support tf roots -> monotonic_system tf -> no_side_effects tf ->
@@ -131,7 +123,7 @@ Proof.
   assert (Hconvert : forall a b, Specification.execution (R.next_config tf) a b -> Internal.steps tf a b).
   { intros a b H; induction H; [constructor |econstructor; eauto]. }
   apply owner_phase_values_safe.
-  exact (@ordinary_avoids_fallback_unbounded tf roots Hmono Hpure c (Hconvert _ _ Hpath)).
+  exact (@ordinary_avoids_fallback tf roots Hmono Hpure c (Hconvert _ _ Hpath)).
 Qed.
 
 End WithCollections.
