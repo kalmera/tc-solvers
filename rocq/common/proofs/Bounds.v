@@ -1,13 +1,13 @@
 From Stdlib Require Import List.
-From TcSolvers Require Import common.Assumptions common.ConstraintSemantics.
+From TcSolvers Require Import common.Specification common.proofs.Semantics.
 Import ListNotations.
 Set Implicit Arguments.
 
-Module Type SEMANTICS := ConstraintSemantics.SEMANTICS.
+Module Type SEMANTICS := Semantics.SEMANTICS.
 
 (** The semantic part of comparison with an arbitrary partial post-solution.
     No finite domain, finite support, or source-strictness premise is used. *)
-Module Make (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D)
+Module Make (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D)
   (Sem : SEMANTICS V D CS) (DL : DOMAIN_LAWS D).
   Import Sem.
 
@@ -109,15 +109,15 @@ Module Make (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D)
     pose proof (Heffects lower higher Hlower Hhigher Hvalues) as Hordered.
     assert (Hbounds : observation_bounds upper owner_value lower).
     { split.
-      - eapply DL.leq_trans; [exact (Observation.direct_effect_le Hordered) |exact Hd].
+      - eapply DL.leq_trans; [exact (direct_effect_le Hordered) |exact Hd].
       - split.
         + intros target value Hin.
-          destruct (Observation.side_effects_le Hordered target value Hin)
+          destruct (side_effects_le Hordered target value Hin)
             as [high [Hhigh Hle]].
           destruct (He target high Hhigh) as [candidate [Hcandidate Hbound]].
           exists candidate. split; [exact Hcandidate |eapply DL.leq_trans; eassumption].
         + intros target Hin. apply Hw.
-          exact (Observation.spawn_effects_le Hordered target Hin). }
+          exact (spawn_effects_le Hordered target Hin). }
     split; [|exact Hbounds].
     split.
     - intros target value Hin.
@@ -138,10 +138,10 @@ Module Make (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D)
       exact (proj1 (proj2 (Hall _ (ObserveRet direct) Hr))).
     - destruct (observes_at_exists (fun _ => D.bottom) (next D.bottom)) as [result Hat].
       assert (Hobs : rhs_observes (CS.Get target next)
-        {| Observation.observed_direct := observed_direct result;
-           Observation.observed_reads := (target, D.bottom) :: observed_reads result;
-           Observation.observed_sides := observed_sides result;
-           Observation.observed_spawns := observed_spawns result |}).
+        {| observed_direct := observed_direct result;
+           observed_reads := (target, D.bottom) :: observed_reads result;
+           observed_sides := observed_sides result;
+           observed_spawns := observed_spawns result |}).
       { constructor. exact (proj1 Hat). }
       assert (Hr : common_reads_below upper ((target, D.bottom) :: observed_reads result)).
       { intros x v candidate [Heq |Hin] Hlookup.

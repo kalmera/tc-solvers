@@ -1,27 +1,7 @@
 From Stdlib Require Import Lia.
-From TcSolvers Require Import common.Assumptions.
+From TcSolvers Require Import common.Specification.
 
 Set Implicit Arguments.
-
-(** A constructive finite-height witness.  [remaining_height] decreases on
-    every strict ascending step and is insensitive to domain equivalence. *)
-Module Type FINITE_HEIGHT_LAWS (D : DOMAIN) (DL : DOMAIN_LAWS D).
-  Definition equivalent (left right : D.t) : Prop :=
-    D.leq left right = true /\ D.leq right left = true.
-
-  Parameter remaining_height : D.t -> nat.
-
-  Parameter remaining_height_extensional :
-    forall left right,
-      equivalent left right ->
-      remaining_height left = remaining_height right.
-
-  Parameter strict_ascent_decreases :
-    forall lower upper,
-      D.leq lower upper = true ->
-      ~ equivalent upper lower ->
-      remaining_height upper < remaining_height lower.
-End FINITE_HEIGHT_LAWS.
 
 (** The finite-height update performs ordinary Kleene iteration: it retains
     the old value and joins in the newly computed input. *)
@@ -148,19 +128,6 @@ Module JoinUpdateLaws
     - exact Hchange.
   Qed.
 End JoinUpdateLaws.
-
-(** Updates used in a least-solution proof may not jump above a common upper
-    bound.  This separates minimality from the termination-specific phase
-    accounting in [UPDATE_LAWS]. *)
-Module Type UPPER_BOUND_UPDATE_LAWS
-  (V : VAR) (D : DOMAIN) (U : UPDATE V D).
-  Parameter update_preserves_upper_bound :
-    forall is_side variable phase old input upper,
-      D.leq old upper = true ->
-      D.leq input upper = true ->
-      D.leq
-        (snd (U.update is_side variable phase old input)) upper = true.
-End UPPER_BOUND_UPDATE_LAWS.
 
 Module JoinUpdateUpperBoundLaws
   (V : VAR) (D : DOMAIN) (DL : DOMAIN_LAWS D).

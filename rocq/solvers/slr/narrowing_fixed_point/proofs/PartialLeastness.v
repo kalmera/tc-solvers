@@ -1,5 +1,5 @@
 From Stdlib Require Import List Bool.
-From TcSolvers Require Import common.Assumptions common.FiniteHeight
+From TcSolvers Require Import common.Specification common.JoinUpdate
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.narrowing_fixed_point.proofs.Proofs.
 Import ListNotations.

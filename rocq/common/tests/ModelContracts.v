@@ -1,7 +1,7 @@
 (** Public-interface audit of the paper's store-returning contract.
     The proofs use only the public functors, without their internal proofs.
     Module parameters deliberately expose every standing client law. *)
-From TcSolvers Require Import common.Assumptions common.FiniteHeight
+From TcSolvers Require Import common.Specification common.JoinUpdate
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.simple.Theorems solvers.slr.restarting.Theorems
   solvers.slr.narrowing_fixed_point.Theorems.

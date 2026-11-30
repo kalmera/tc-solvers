@@ -1,5 +1,5 @@
 From Stdlib Require Import List.
-From TcSolvers Require Import common.FiniteHeight
+From TcSolvers Require Import common.JoinUpdate
   solvers.slr.narrowing_fixed_point.NarrowingFixedPoint
   solvers.slr.narrowing_fixed_point.tests.Chain.
 Import ListNotations.

@@ -1,5 +1,5 @@
 From Stdlib Require Import List Bool.
-From TcSolvers Require Import common.Assumptions common.PartialBounds common.FiniteHeight
+From TcSolvers Require Import common.Specification common.proofs.Bounds common.JoinUpdate
   solvers.slr.common.DiscoveryOrderLaws solvers.slr.restarting.proofs.Proofs.
 Import ListNotations.
 Set Implicit Arguments.
@@ -18,7 +18,7 @@ Module B := Proofs.Make V D U S M Ranks Features RL RF DL UL SL ML.
 Module R := B.R.
 Module Sem := B.Sem.
 Module Bounds.
-  Include PartialBounds.Make V D R.ConstraintSystem B.Sem DL.
+  Include Bounds.Make V D R.ConstraintSystem B.Sem DL.
 End Bounds.
 Module Spec := B.PartialSpec.
 Include Spec.
@@ -28,7 +28,7 @@ Definition safe_rhs upper owner body := exists value,
   upper owner = Some value /\ Bounds.bounded_rhs upper value body.
 
 Lemma upper_lookup upper x value : upper x = Some value -> upper_value upper x = value.
-Proof. intro H; unfold upper_value, Sem.default_value, Sem.Observation.default_value; now rewrite H. Qed.
+Proof. intro H; unfold upper_value, Sem.default_value, Sem.default_value; now rewrite H. Qed.
 Arguments upper_lookup {upper x value} _.
 Lemma safe_owner upper owner body : safe_rhs upper owner body -> Sem.defined upper owner.
 Proof. intros [value [H _]]; exists value; exact H. Qed.

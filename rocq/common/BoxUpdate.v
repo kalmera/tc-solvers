@@ -1,43 +1,6 @@
-From TcSolvers Require Import common.Interfaces.
+From TcSolvers Require Import common.Specification.
 
 Set Implicit Arguments.
-
-(** Widening and narrowing operations for the zero-copy, one-box update.
-    Widening receives the old value and the new input directly. *)
-Module Type WIDEN_NARROW (D : DOMAIN).
-  Parameter widen : D.t -> D.t -> D.t.
-  Parameter narrow : D.t -> D.t -> D.t.
-End WIDEN_NARROW.
-
-Module Type WIDEN_NARROW_LAWS
-  (D : DOMAIN) (WN : WIDEN_NARROW D).
-
-  Parameter widen_upper_old :
-    forall old input,
-      D.leq old (WN.widen old input) = true.
-
-  Parameter widen_upper_input :
-    forall old input,
-      D.leq input (WN.widen old input) = true.
-
-  Parameter narrow_lower :
-    forall old input,
-      D.leq input old = true ->
-      D.leq input (WN.narrow old input) = true.
-
-  Parameter narrow_upper :
-    forall old input,
-      D.leq input old = true ->
-      D.leq (WN.narrow old input) old = true.
-End WIDEN_NARROW_LAWS.
-
-(** Additional precision law; not required by generic total correctness. *)
-Module Type WIDEN_STABILITY (D : DOMAIN) (WN : WIDEN_NARROW D).
-  Parameter widen_stable : forall old input,
-    D.leq input old = true ->
-    D.leq (WN.widen old input) old = true /\
-    D.leq old (WN.widen old input) = true.
-End WIDEN_STABILITY.
 
 (** [BoxUpdate] with zero copy phases and one widening/narrowing box.
 

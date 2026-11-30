@@ -1,6 +1,6 @@
 From Stdlib Require Import List.
 From TcSolvers Require Import
-  common.Assumptions.
+  common.Specification.
 
 Set Implicit Arguments.
 

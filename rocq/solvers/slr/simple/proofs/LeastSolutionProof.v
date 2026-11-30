@@ -1,10 +1,10 @@
 From Stdlib Require Import List Sorting.Permutation.
 From TcSolvers Require Import
-  common.Assumptions
+  common.Specification
   solvers.slr.common.DiscoveryOrderLaws
-  common.FiniteHeight
-  common.SourceStrictness
-  common.Observations
+  common.JoinUpdate
+  common.proofs.SourceStrictness
+  common.proofs.Semantics
   solvers.slr.simple.proofs.Correctness.
 
 Import ListNotations.
@@ -30,8 +30,9 @@ Module Make
     V D U S M Rk RankLaws RankFinite DL UL SL ML.
   Module Sem := Total.Sem.
   Module R := Total.R.
-  Module Least := Sem.Observation.
-  Import Least.
+  Import Sem.
+  Notation prefix_reads_below := Sem.prefix_reads_below.
+  Notation prefix_reads_below_snoc := Sem.prefix_reads_below_snoc.
   Notation rhs_observes := Sem.rhs_observes.
   Notation ObserveRet := Sem.ObserveRet.
   Notation ObserveGet := Sem.ObserveGet.
@@ -247,22 +248,22 @@ Module Make
   Qed.
 
   Definition sigma_below
-    (upper : Least.valuation) (st : R.state) : Prop :=
+    (upper : Sem.valuation) (st : R.state) : Prop :=
     forall variable,
       D.leq (R.sigma_value st variable) (upper variable) = true.
 
   Definition aggregates_below
-    (upper : Least.valuation) (st : R.state) : Prop :=
+    (upper : Sem.valuation) (st : R.state) : Prop :=
     forall target,
       D.leq (R.aggregate st target) (upper target) = true.
 
   Definition local_sides_below
-    (upper : Least.valuation) (st : R.state) : Prop :=
+    (upper : Sem.valuation) (st : R.state) : Prop :=
     forall source target value,
       M.lookup (R.lookup_map (R.local_sides st) source) target = Some value ->
       D.leq value (upper target) = true.
 
-  Record state_below (upper : Least.valuation) (st : R.state) : Prop := {
+  Record state_below (upper : Sem.valuation) (st : R.state) : Prop := {
     state_sigma_below : sigma_below upper st;
     state_aggregates_below : aggregates_below upper st;
     state_local_sides_below : local_sides_below upper st;
@@ -270,7 +271,7 @@ Module Make
 
   Inductive rhs_below
     (support : list V.t) (tf : R.ConstraintSystem.system)
-    (upper : Least.valuation) (owner : V.t)
+    (upper : Sem.valuation) (owner : V.t)
     (current : R.ConstraintSystem.rhs) : Prop :=
   | RhsBelow :
       forall
@@ -288,7 +289,7 @@ Module Make
 
   Fixpoint continuation_below
     (support : list V.t) (tf : R.ConstraintSystem.system)
-    (upper : Least.valuation) (k : R.continuation) : Prop :=
+    (upper : Sem.valuation) (k : R.continuation) : Prop :=
     match k with
     | R.KLoop | R.KSeedLoop _ => True
     | R.KSolveOneLoop owner rest =>
@@ -306,7 +307,7 @@ Module Make
 
   Definition control_below
     (support : list V.t) (tf : R.ConstraintSystem.system)
-    (upper : Least.valuation) (control : R.control) : Prop :=
+    (upper : Sem.valuation) (control : R.control) : Prop :=
     match control with
     | R.RunLoop | R.RunSeeds _ | R.RunSeedLoop _ => True
     | R.RunSolveOne owner rest | R.RunSolveOneLoop owner rest =>
@@ -326,7 +327,7 @@ Module Make
 
   Record config_below
     (support : list V.t) (tf : R.ConstraintSystem.system)
-    (upper : Least.valuation) (c : R.config) : Prop := {
+    (upper : Sem.valuation) (c : R.config) : Prop := {
     config_state_below : state_below upper (R.cfg_state c);
     config_control_below : control_below support tf upper (R.cfg_control c);
   }.

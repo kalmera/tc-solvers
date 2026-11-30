@@ -1,11 +1,12 @@
+From TcSolvers Require Import solvers.slr.narrowing_fixed_point.tests.Clients.
 From Stdlib Require Import List.
 From TcSolvers Require Import common.instances.Chain solvers.slr.narrowing_fixed_point.Theorems.
 Import ListNotations.
 Set Implicit Arguments.
 
-Module R := Theorems.Instances.Least.R.
+Module R := Clients.Least.R.
 Module E := Chain.
-Module N := Theorems.Instances.Least.N.
+Module N := Clients.Least.N.
 
 (** Reaching a bottom side target must evaluate its RHS, including further
     bottom side events. A self-target is already demanded and must not loop. *)
@@ -24,14 +25,14 @@ Example demanded_target_rhs_values :
   E.M.lookup (R.sigma final) 1 = Some E.D.One /\
   E.M.lookup (R.sigma final) 2 = Some E.D.Two.
 Proof. vm_compute. repeat split; reflexivity. Qed.
-Example returned_partial_post_solution : Theorems.Instances.Least.P.B.PartialSpec.correct_final_state tf [0] final.
-Proof. exact (@Theorems.Instances.Least.P.successful_run_partial_correct 100 tf [0] final successful). Qed.
-Print Assumptions Theorems.Instances.Least.P.successful_run_partial_correct.
+Example returned_partial_post_solution : Clients.Least.P.B.PartialSpec.correct_final_state tf [0] final.
+Proof. exact (@Clients.Least.P.successful_run_partial_correct 100 tf [0] final successful). Qed.
+Print Assumptions Clients.Least.P.successful_run_partial_correct.
 
 
-Print Assumptions Theorems.Instances.FixedCells.successful_run_fixedpoint.
-Print Assumptions Theorems.Instances.FixedCells.total_correct_and_fixed.
-Print Assumptions Theorems.Instances.FixedCells.successful_values_correct.
+Print Assumptions Clients.FixedCells.successful_run_fixedpoint.
+Print Assumptions Clients.FixedCells.total_correct_and_fixed.
+Print Assumptions Clients.FixedCells.successful_values_correct.
 
 (** A demanded bottom-valued owner still executes its non-bottom side effect. *)
 Definition effect_tf owner : R.ConstraintSystem.rhs :=
@@ -48,5 +49,5 @@ Example bottom_owner_emits_nonbottom_effect :
   E.M.lookup (R.sigma effect_final) 1 = Some E.D.Bot /\
   E.M.lookup (R.sigma effect_final) 2 = Some E.D.Two.
 Proof. vm_compute. repeat split; reflexivity. Qed.
-Example effect_result_partial_post_solution : Theorems.Instances.Least.P.B.PartialSpec.correct_final_state effect_tf [0] effect_final.
-Proof. exact (@Theorems.Instances.Least.P.successful_run_partial_correct 150 effect_tf [0] effect_final effect_successful). Qed.
+Example effect_result_partial_post_solution : Clients.Least.P.B.PartialSpec.correct_final_state effect_tf [0] effect_final.
+Proof. exact (@Clients.Least.P.successful_run_partial_correct 150 effect_tf [0] effect_final effect_successful). Qed.

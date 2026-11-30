@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool Arith Lia.
 From TcSolvers Require Import
-  common.Assumptions
+  common.Specification
   solvers.slr.common.DiscoveryOrderLaws.
 
 Set Implicit Arguments.

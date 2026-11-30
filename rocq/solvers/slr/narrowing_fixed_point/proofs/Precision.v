@@ -1,5 +1,5 @@
 From Stdlib Require Import List Bool Lia.
-From TcSolvers Require Import common.Assumptions common.BoxUpdate
+From TcSolvers Require Import common.Specification common.BoxUpdate
   solvers.slr.narrowing_fixed_point.proofs.Proofs.
 Import ListNotations.
 Set Implicit Arguments.
@@ -33,7 +33,7 @@ Module Sem.
   Definition rhs_observes_spawns_supported := P.B.supported_spawns.
   Definition observes_at_deterministic := P.B.observation_unique.
 End Sem.
-Module O := Sem.Observation.
+Module O := Sem.
 Module LegacySpec := P.Spec.
 Module Spec := P.B.PartialSpec.
 Include Spec.

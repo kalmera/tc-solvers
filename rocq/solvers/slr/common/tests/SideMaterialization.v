@@ -1,5 +1,6 @@
+From TcSolvers Require Import solvers.slr.simple.tests.Clients solvers.slr.restarting.tests.Clients solvers.slr.narrowing_fixed_point.tests.Clients.
 From Stdlib Require Import List Arith.PeanoNat.
-From TcSolvers Require Import common.PartialBounds common.instances.Chain
+From TcSolvers Require Import common.proofs.Bounds common.instances.Chain
   solvers.slr.simple.Theorems solvers.slr.restarting.Theorems
   solvers.slr.narrowing_fixed_point.Theorems.
 Import ListNotations.
@@ -11,11 +12,11 @@ Set Implicit Arguments.
 
 Module Simple.
   Module E := Chain.
-  Module R := TcSolvers.solvers.slr.simple.Theorems.Instances.Least.R.
-  Module Sem := TcSolvers.solvers.slr.simple.Theorems.Instances.Least.Sem.
-  Module Run := TcSolvers.solvers.slr.simple.Theorems.Instances.Least.R.
+  Module R := TcSolvers.solvers.slr.simple.tests.Clients.Least.R.
+  Module Sem := TcSolvers.solvers.slr.simple.tests.Clients.Least.Sem.
+  Module Run := TcSolvers.solvers.slr.simple.tests.Clients.Least.R.
   Module Bounds.
-    Include PartialBounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
+    Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
   End Bounds.
   Definition tf owner : R.ConstraintSystem.rhs :=
     match owner with
@@ -58,18 +59,18 @@ Module Simple.
   Proof. intro owner. apply Bounds.read_free_monotone. apply read_free. Qed.
 
   Definition result : Sem.observation :=
-    {| Sem.Observation.observed_direct := E.D.Bot;
-       Sem.Observation.observed_reads := [];
-       Sem.Observation.observed_sides := [(1, E.D.Bot)];
-       Sem.Observation.observed_spawns := [] |}.
+    {| Sem.observed_direct := E.D.Bot;
+       Sem.observed_reads := [];
+       Sem.observed_sides := [(1, E.D.Bot)];
+       Sem.observed_spawns := [] |}.
   Lemma valid : Sem.valid_observation values (tf 0) result.
   Proof.
     split; [|intros x v Hin; contradiction].
     apply Sem.ObserveSide with (result :=
-      {| Sem.Observation.observed_direct := E.D.Bot;
-         Sem.Observation.observed_reads := [];
-         Sem.Observation.observed_sides := [];
-         Sem.Observation.observed_spawns := [] |}). constructor.
+      {| Sem.observed_direct := E.D.Bot;
+         Sem.observed_reads := [];
+         Sem.observed_sides := [];
+         Sem.observed_spawns := [] |}). constructor.
   Qed.
   Definition expected : Sem.partial_valuation := fun target =>
     match target with 0 => Some E.D.Bot | 1 => Some E.D.One | _ => None end.
@@ -83,26 +84,26 @@ Module Simple.
       + split; [reflexivity |split; [|intros x Hin; contradiction]].
         intros x v [Heq |[]]. inversion Heq; subst.
         exists E.D.One. split; reflexivity.
-    - exists {| Sem.Observation.observed_direct := E.D.One;
-        Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-        Sem.Observation.observed_spawns := [] |}.
+    - exists {| Sem.observed_direct := E.D.One;
+        Sem.observed_reads := []; Sem.observed_sides := [];
+        Sem.observed_spawns := [] |}.
       split; [split; [constructor |intros x v Hin; contradiction] |].
       split; [reflexivity |split; intros; contradiction].
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.simple.Theorems.Instances.Least.L.Total.solve_fuel_partial_correct
+    exact (@TcSolvers.solvers.slr.simple.tests.Clients.Least.L.Total.solve_fuel_partial_correct
       100 tf [0] final successful).
   Qed.
 End Simple.
 
 Module Restarting.
   Module E := Chain.
-  Module R := TcSolvers.solvers.slr.restarting.Theorems.Instances.Least.R.
-  Module Sem := TcSolvers.solvers.slr.restarting.Theorems.Instances.Least.Sem.
-  Module Run := TcSolvers.solvers.slr.restarting.Theorems.Instances.Least.R.
+  Module R := TcSolvers.solvers.slr.restarting.tests.Clients.Least.R.
+  Module Sem := TcSolvers.solvers.slr.restarting.tests.Clients.Least.Sem.
+  Module Run := TcSolvers.solvers.slr.restarting.tests.Clients.Least.R.
   Module Bounds.
-    Include PartialBounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
+    Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
   End Bounds.
   Definition tf owner : R.ConstraintSystem.rhs :=
     match owner with
@@ -145,18 +146,18 @@ Module Restarting.
   Proof. intro owner. apply Bounds.read_free_monotone. apply read_free. Qed.
 
   Definition result : Sem.observation :=
-    {| Sem.Observation.observed_direct := E.D.Bot;
-       Sem.Observation.observed_reads := [];
-       Sem.Observation.observed_sides := [(1, E.D.Bot)];
-       Sem.Observation.observed_spawns := [] |}.
+    {| Sem.observed_direct := E.D.Bot;
+       Sem.observed_reads := [];
+       Sem.observed_sides := [(1, E.D.Bot)];
+       Sem.observed_spawns := [] |}.
   Lemma valid : Sem.valid_observation values (tf 0) result.
   Proof.
     split; [|intros x v Hin; contradiction].
     apply Sem.ObserveSide with (result :=
-      {| Sem.Observation.observed_direct := E.D.Bot;
-         Sem.Observation.observed_reads := [];
-         Sem.Observation.observed_sides := [];
-         Sem.Observation.observed_spawns := [] |}). constructor.
+      {| Sem.observed_direct := E.D.Bot;
+         Sem.observed_reads := [];
+         Sem.observed_sides := [];
+         Sem.observed_spawns := [] |}). constructor.
   Qed.
   Definition expected : Sem.partial_valuation := fun target =>
     match target with 0 => Some E.D.Bot | 1 => Some E.D.One | _ => None end.
@@ -170,26 +171,26 @@ Module Restarting.
       + split; [reflexivity |split; [|intros x Hin; contradiction]].
         intros x v [Heq |[]]. inversion Heq; subst.
         exists E.D.One. split; reflexivity.
-    - exists {| Sem.Observation.observed_direct := E.D.One;
-        Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-        Sem.Observation.observed_spawns := [] |}.
+    - exists {| Sem.observed_direct := E.D.One;
+        Sem.observed_reads := []; Sem.observed_sides := [];
+        Sem.observed_spawns := [] |}.
       split; [split; [constructor |intros x v Hin; contradiction] |].
       split; [reflexivity |split; intros; contradiction].
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.restarting.Theorems.Instances.Least.B.successful_run_partial_correct
+    exact (@TcSolvers.solvers.slr.restarting.tests.Clients.Least.B.successful_run_partial_correct
       100 tf [0] final successful).
   Qed.
 End Restarting.
 
 Module Narrowing.
   Module E := Chain.
-  Module R := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.R.
-  Module Sem := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.Sem.
-  Module Run := TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.N.
+  Module R := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.R.
+  Module Sem := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.Sem.
+  Module Run := TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.N.
   Module Bounds.
-    Include PartialBounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
+    Include Bounds.Make E.V E.D R.ConstraintSystem Sem E.DL.
   End Bounds.
   Definition tf owner : R.ConstraintSystem.rhs :=
     match owner with
@@ -232,18 +233,18 @@ Module Narrowing.
   Proof. intro owner. apply Bounds.read_free_monotone. apply read_free. Qed.
 
   Definition result : Sem.observation :=
-    {| Sem.Observation.observed_direct := E.D.Bot;
-       Sem.Observation.observed_reads := [];
-       Sem.Observation.observed_sides := [(1, E.D.Bot)];
-       Sem.Observation.observed_spawns := [] |}.
+    {| Sem.observed_direct := E.D.Bot;
+       Sem.observed_reads := [];
+       Sem.observed_sides := [(1, E.D.Bot)];
+       Sem.observed_spawns := [] |}.
   Lemma valid : Sem.valid_observation values (tf 0) result.
   Proof.
     split; [|intros x v Hin; contradiction].
     apply Sem.ObserveSide with (result :=
-      {| Sem.Observation.observed_direct := E.D.Bot;
-         Sem.Observation.observed_reads := [];
-         Sem.Observation.observed_sides := [];
-         Sem.Observation.observed_spawns := [] |}). constructor.
+      {| Sem.observed_direct := E.D.Bot;
+         Sem.observed_reads := [];
+         Sem.observed_sides := [];
+         Sem.observed_spawns := [] |}). constructor.
   Qed.
   Definition expected : Sem.partial_valuation := fun target =>
     match target with 0 => Some E.D.Bot | 1 => Some E.D.One | _ => None end.
@@ -257,15 +258,15 @@ Module Narrowing.
       + split; [reflexivity |split; [|intros x Hin; contradiction]].
         intros x v [Heq |[]]. inversion Heq; subst.
         exists E.D.One. split; reflexivity.
-    - exists {| Sem.Observation.observed_direct := E.D.One;
-        Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-        Sem.Observation.observed_spawns := [] |}.
+    - exists {| Sem.observed_direct := E.D.One;
+        Sem.observed_reads := []; Sem.observed_sides := [];
+        Sem.observed_spawns := [] |}.
       split; [split; [constructor |intros x v Hin; contradiction] |].
       split; [reflexivity |split; intros; contradiction].
   Qed.
   Example successful_result_is_partial_post_solution : Sem.post_solution tf [0] values.
   Proof.
-    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.Theorems.Instances.Least.P.successful_run_partial_correct
+    exact (@TcSolvers.solvers.slr.narrowing_fixed_point.tests.Clients.Least.P.successful_run_partial_correct
       100 tf [0] final successful).
   Qed.
 End Narrowing.

@@ -1,13 +1,13 @@
 From Stdlib Require Import List Arith.PeanoNat.
-From TcSolvers Require Import common.PartialBounds common.instances.Chain.
+From TcSolvers Require Import common.proofs.Bounds common.instances.Chain.
 Import ListNotations.
 Set Implicit Arguments.
 
 Module E := Chain.
-Module CS := ConstraintSystems.Make E.V E.D.
-Module Sem := ConstraintSemantics.Make E.V E.D CS.
-Module Bounds := PartialBounds.Make E.V E.D CS Sem E.DL.
-Import Sem.Observation.
+Module CS := Specification.Syntax E.V E.D.
+Module Sem := Semantics.Make E.V E.D CS.
+Module Bounds := Bounds.Make E.V E.D CS Sem E.DL.
+Import Sem.
 
 Definition empty_values : Sem.partial_valuation := fun _ => None.
 Definition singleton : Sem.partial_valuation := fun x =>

@@ -1,3 +1,4 @@
+From TcSolvers Require Import solvers.slr.restarting.tests.Clients.
 From Stdlib Require Import List.
 From TcSolvers Require Import common.instances.Chain
   solvers.slr.restarting.Theorems.
@@ -6,13 +7,13 @@ From TcSolvers Require Import common.instances.Chain
     recomputation policies. *)
 Import ListNotations.
 Module E := Chain.
-Module P := Theorems.Instances.Least.B.
+Module P := Clients.Least.B.
 
 (** Assumption reports for the main public results cover their dependencies. *)
-Print Assumptions Theorems.Instances.Correct.total_correct.
-Print Assumptions Theorems.Instances.Least.total_least_solution.
-Print Assumptions Theorems.Instances.Ordinary.ordinary_avoids_fallback.
-Print Assumptions Theorems.Instances.Ordinary.total_fixed.
+Print Assumptions Clients.Correct.total_correct.
+Print Assumptions Clients.Least.total_least_solution.
+Print Assumptions Clients.Ordinary.ordinary_avoids_fallback.
+Print Assumptions Clients.Ordinary.total_fixed.
 
 (** A back read controls owner 0. Its two effects on owner 2 accumulate,
     and the spawned owner 3 must be included in the final post-solution. *)
@@ -68,7 +69,7 @@ Proof. apply P.budget_materialize_new; [cbn; auto |reflexivity]. Qed.
 
 (** Compare both owner-recomputation settings with slow OneBox narrowing. *)
 Module Ordinary.
-  Module Q := Theorems.Instances.Ordinary.
+  Module Q := Clients.Ordinary.
   Module P := Q.Internal.
   Definition controlled_constant owner : P.Syntax.rhs :=
     match owner with
@@ -101,7 +102,7 @@ Module Ordinary.
   Definition constant_final := P.R.cfg_state (P.R.run_fuel 128 controlled_constant (P.R.initial_config [0])).
 End Ordinary.
 Module ReaderWakeups.
-  Module Q := Theorems.Instances.OrdinaryReaderWakeups.
+  Module Q := Clients.OrdinaryReaderWakeups.
   Module P := Q.Internal.
   Definition controlled_constant owner : P.Syntax.rhs :=
     match owner with

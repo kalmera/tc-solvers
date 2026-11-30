@@ -1,5 +1,5 @@
 From Stdlib Require Import List Bool Lia Arith.PeanoNat Arith.Wf_nat Sorting.Sorted.
-From TcSolvers Require Import common.Assumptions common.SolverSpecifications
+From TcSolvers Require Import common.Specification common.proofs.State
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.narrowing_fixed_point.proofs.Foundation
   solvers.slr.narrowing_fixed_point.NarrowingFixedPoint.

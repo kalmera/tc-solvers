@@ -1,10 +1,10 @@
 From Stdlib Require Import List Arith.PeanoNat Lia Sorting.Permutation.
 From TcSolvers Require Import
-  common.Assumptions
+  common.Specification
   common.BoxUpdate
   common.Collections
   solvers.slr.common.DiscoveryOrder
-  common.FiniteHeight.
+  common.JoinUpdate.
 
 Import ListNotations.
 

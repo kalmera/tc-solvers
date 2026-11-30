@@ -1,100 +1,73 @@
 From Stdlib Require Import List.
-From TcSolvers Require Import
-  common.ConstraintSystems
-  common.Observations.
-
+From TcSolvers Require Export common.Specification.
 Import ListNotations.
 Set Implicit Arguments.
+Module Make (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).
+  Include Specification.Make V D CS.
+  Definition valuation := V.t -> D.t.
+  (** Internal total lookup, never a test for semantic definedness. *)
+  Definition default_value (values : partial_valuation) (variable : V.t) : D.t :=
+    match values variable with Some value => value | None => D.bottom end.
 
-(** Solver-independent semantics of transfer trees and finite constraint
-    systems.  This module is proof-only and is not part of extraction. *)
-Module Make
-  (V : VAR)
-  (D : DOMAIN)
-  (CS : ConstraintSystems.S V D).
+  Definition valuation_le_on
+    (variables : list V.t) (lower upper : valuation) : Prop :=
+    forall variable,
+      List.In variable variables ->
+      D.leq (lower variable) (upper variable) = true.
 
-  Module Observation := Observations.Make V D.
+  Definition reads_at (values : valuation) (result : observation) : Prop :=
+    forall target value,
+      List.In (target, value) (observed_reads result) ->
+      value = values target.
 
-  Definition valuation := Observation.valuation.
-  Definition valuation_le_on := Observation.valuation_le_on.
-  Definition observation := Observation.observation.
-  Definition observed_direct := Observation.observed_direct.
-  Definition observed_reads := Observation.observed_reads.
-  Definition observed_sides := Observation.observed_sides.
-  Definition observed_spawns := Observation.observed_spawns.
-  Definition reads_at := Observation.reads_at.
-  Definition partial_valuation := Observation.partial_valuation.
-  Definition defined := Observation.defined.
-  Definition default_value := Observation.default_value.
-  Definition solution_le := Observation.solution_le.
-  Definition reads_valid := Observation.reads_valid.
-  Definition observation_bounds := Observation.observation_bounds.
-  Definition list_included := @Observation.list_included.
-  Definition valued_events_le := Observation.valued_events_le.
-  Definition common_read_values_le := Observation.common_read_values_le.
-  Definition effects_le := Observation.effects_le.
-  Definition valuation_side_effects_below := Observation.side_effects_below.
+  Definition valuation_side_effects_below
+    (values : valuation) (effects : list (V.t * D.t)) : Prop :=
+    forall target value,
+      List.In (target, value) effects ->
+      D.leq value (values target) = true.
 
-  (** A structural observation records every read, side effect, and spawn of
-      one path through a transfer tree. *)
-  Inductive rhs_observes : CS.rhs -> observation -> Prop :=
-  | ObserveRet :
-      forall direct,
-        rhs_observes (CS.Ret direct)
-          {| Observation.observed_direct := direct;
-             Observation.observed_reads := [];
-             Observation.observed_sides := [];
-             Observation.observed_spawns := [] |}
-  | ObserveGet :
-      forall target value next result,
-        rhs_observes (next value) result ->
-        rhs_observes (CS.Get target next)
-          {| Observation.observed_direct := observed_direct result;
-             Observation.observed_reads :=
-               (target, value) :: observed_reads result;
-             Observation.observed_sides := observed_sides result;
-             Observation.observed_spawns := observed_spawns result |}
-  | ObserveSide :
-      forall target payload next result,
-        rhs_observes next result ->
-        rhs_observes (CS.Side target payload next)
-          {| Observation.observed_direct := observed_direct result;
-             Observation.observed_reads := observed_reads result;
-             Observation.observed_sides :=
-               (target, payload) :: observed_sides result;
-             Observation.observed_spawns := observed_spawns result |}
-  | ObserveSpawn :
-      forall target next result,
-        rhs_observes next result ->
-        rhs_observes (CS.Spawn target next)
-          {| Observation.observed_direct := observed_direct result;
-             Observation.observed_reads := observed_reads result;
-             Observation.observed_sides := observed_sides result;
-             Observation.observed_spawns :=
-               target :: observed_spawns result |}.
+  Definition prefix_reads_below
+    (upper : valuation) (reads : list (V.t * D.t)) : Prop :=
+    forall target value,
+      List.In (target, value) reads ->
+      D.leq value (upper target) = true.
 
+  Lemma prefix_reads_below_snoc :
+    forall upper reads target value,
+      prefix_reads_below upper reads ->
+      D.leq value (upper target) = true ->
+      prefix_reads_below upper (reads ++ [(target, value)]).
+  Proof.
+    intros upper reads target value Hreads Hvalue
+      observed observed_value Hin.
+    apply in_app_or in Hin. destruct Hin as [Hin | Hin].
+    - now apply Hreads with (target := observed).
+    - cbn in Hin. destruct Hin as [Hequal | Hin]; [|contradiction].
+      inversion Hequal. subst. exact Hvalue.
+  Qed.
+
+  Lemma reads_at_common_values :
+    forall lower_values upper_values lower upper,
+      reads_at lower_values lower ->
+      reads_at upper_values upper ->
+      (forall target,
+        List.In target (List.map fst (observed_reads lower)) ->
+        List.In target (List.map fst (observed_reads upper)) ->
+        D.leq (lower_values target) (upper_values target) = true) ->
+      common_read_values_le lower upper.
+  Proof.
+    intros lower_values upper_values lower upper
+      Hlower_reads Hupper_reads Hvalues
+      target lower_value upper_value Hinlower Hinupper.
+    rewrite (Hlower_reads target lower_value Hinlower),
+      (Hupper_reads target upper_value Hinupper).
+    apply Hvalues.
+    - apply in_map_iff. exists (target, lower_value). now split.
+    - apply in_map_iff. exists (target, upper_value). now split.
+  Qed.
   Definition observes_at
     (values : valuation) (body : CS.rhs) (result : observation) : Prop :=
     rhs_observes body result /\ reads_at values result.
-
-  (** Paper semantics. [None] is missing, whereas [Some D.bottom] is defined. *)
-  Definition valid_observation
-    (values : partial_valuation) (body : CS.rhs) (result : observation) : Prop :=
-    rhs_observes body result /\ reads_valid values result.
-
-  (** Only owners in the domain have obligations. The witness packages exact
-      read agreement, numerical bounds, and side/spawn target materialization. *)
-  Definition post_solution (tf : CS.system) (roots : list V.t)
-    (values : partial_valuation) : Prop :=
-    (forall root, In root roots -> defined values root) /\
-    (forall owner owner_value, values owner = Some owner_value ->
-      exists result, valid_observation values (tf owner) result /\
-        observation_bounds values owner_value result).
-
-  Definition least_solution (tf : CS.system) (roots : list V.t)
-    (values : partial_valuation) : Prop :=
-    post_solution tf roots values /\
-    forall upper, post_solution tf roots upper -> solution_le values upper.
 
   (** Replay a transfer against a partial store.  [None] prevents a read from
       silently treating an unmaterialized variable as bottom. *)
@@ -198,7 +171,7 @@ Module Make
     observes_at (default_value values) body result.
   Proof.
     intros values body result [Hobs Hreads]. split; [exact Hobs |].
-    intros target value Hin. unfold default_value, Observation.default_value.
+    intros target value Hin. unfold default_value, default_value.
     rewrite (Hreads target value Hin). reflexivity.
   Qed.
 
@@ -220,7 +193,7 @@ Module Make
   Proof.
     intros values body result; split; intros [Hobs Hreads]; split; auto;
       intros target value Hin; specialize (Hreads target value Hin);
-      unfold reads_valid, Observation.reads_valid in *; congruence.
+      unfold reads_valid, reads_valid in *; congruence.
   Qed.
 
   Theorem observes_at_unique : forall values body left right,
@@ -279,12 +252,6 @@ Module Make
         rhs_supported supported next ->
         rhs_supported supported (CS.Spawn target next).
 
-  Definition observation_supported (supported : V.t -> Prop)
-    (result : observation) : Prop :=
-    (forall target value, In (target, value) (observed_reads result) -> supported target) /\
-    (forall target value, In (target, value) (observed_sides result) -> supported target) /\
-    (forall target, In target (observed_spawns result) -> supported target).
-
   Theorem rhs_supported_observations : forall supported body,
     rhs_supported supported body <->
     forall result, rhs_observes body result -> observation_supported supported result.
@@ -331,23 +298,6 @@ Module Make
           split; [exact Hr |split; [exact He |]].
           intros x Hin. apply Hw; right; exact Hin.
   Qed.
-
-  Definition rhs_dependencies_monotone (body : CS.rhs) : Prop :=
-    forall lower upper,
-      rhs_observes body lower ->
-      rhs_observes body upper ->
-      common_read_values_le lower upper ->
-      list_included
-        (List.map fst (observed_reads lower))
-        (List.map fst (observed_reads upper)).
-
-  Definition rhs_effects_monotone (body : CS.rhs) : Prop :=
-    forall lower upper,
-      rhs_observes body lower ->
-      rhs_observes body upper ->
-      valued_events_le
-        (observed_reads lower) (observed_reads upper) ->
-      effects_le lower upper.
 
   Record system_monotone_on
     (tf : CS.system) (variables : list V.t) : Prop := {
@@ -413,16 +363,6 @@ Module Make
         rhs_supported (fun y => List.In y support) (tf x);
   }.
 
-  (** Paper finite support: every structural observation, including every
-      possible read value, stays in one finite set containing the roots. *)
-  Definition finite_support (tf : CS.system) (roots : list V.t) : Prop :=
-    exists variables : list V.t,
-      NoDup variables /\
-      (forall root, In root roots -> In root variables) /\
-      (forall owner, In owner variables ->
-        forall result, rhs_observes (tf owner) result ->
-          observation_supported (fun target => In target variables) result).
-
   Theorem finite_system_observation_support : forall tf roots,
     finite_system tf roots -> finite_support tf roots.
   Proof.
@@ -455,8 +395,6 @@ Module Make
 
 End Make.
 
-(** A semantic instance can be shared by state specifications and comparison
-    proofs without generating a second observation or replay relation. *)
-Module Type SEMANTICS (V : VAR) (D : DOMAIN) (CS : ConstraintSystems.S V D).
+Module Type SEMANTICS (V : VAR) (D : DOMAIN) (CS : Specification.TREES V D).
   Include Make V D CS.
 End SEMANTICS.

@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool Lia Arith.PeanoNat Sorting.Permutation Sorting.Sorted Arith.Wf_nat Relations.Relation_Operators Wellfounded.Inverse_Image Wellfounded.Lexicographic_Product.
-From TcSolvers Require Import common.Assumptions common.ConstraintSemantics common.PartialBounds common.FiniteHeight
-  common.SolverSpecifications common.SourceStrictness
+From TcSolvers Require Import common.Specification common.proofs.Semantics common.proofs.Bounds common.JoinUpdate
+  common.proofs.State common.proofs.SourceStrictness
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.narrowing_fixed_point.Base.
 
@@ -20,7 +20,7 @@ Module Make (V : VAR) (D : DOMAIN) (U : UPDATE V D)
 Module R := Base.Make V D U S M Ranks Features.
 Module Syntax := R.ConstraintSystem.
 Module Sem.
-  Include ConstraintSemantics.Make V D Syntax.
+  Include Semantics.Make V D Syntax.
 End Sem.
 Module Transfer.
   Definition rhs := Syntax.rhs.
@@ -38,9 +38,9 @@ Module Store.
   Definition sigma := R.sigma.
   Definition sigma_value := R.sigma_value.
 End Store.
-Module Spec := SolverSpecifications.Make V D M Transfer Store.
+Module Spec := State.Make V D M Transfer Store.
 Module PartialSpec.
-  Include SolverSpecifications.Partial V D M Syntax Sem Store.
+  Include State.Partial V D M Syntax Sem Store.
 End PartialSpec.
 Include Spec.
 
@@ -1048,7 +1048,7 @@ Proof. apply Sem.observes_at_exists. Qed.
 
 Definition bounded_observations upper owner body :=
   forall result, Sem.rhs_observes body result ->
-  Sem.Observation.prefix_reads_below upper (Sem.observed_reads result) ->
+  Sem.prefix_reads_below upper (Sem.observed_reads result) ->
   D.leq (Sem.observed_direct result) (upper owner) = true /\
   Sem.valuation_side_effects_below upper (Sem.observed_sides result).
 
@@ -1057,7 +1057,7 @@ Lemma bounded_observations_code upper owner body :
 Proof.
   induction body as [direct |target next IH |target raw next IH |target next IH]; intro H.
   - apply BoundedRet.
-    assert (Hr : Sem.Observation.prefix_reads_below upper []) by (intros x value Hin; contradiction).
+    assert (Hr : Sem.prefix_reads_below upper []) by (intros x value Hin; contradiction).
     exact (proj1 (H _ (Sem.ObserveRet direct) Hr)).
   - constructor; intros value Hvalue; apply IH.
     intros result Hobs Hreads.
@@ -1065,7 +1065,7 @@ Proof.
     intros x observed [Heq |Hin]; [inversion Heq; subst; exact Hvalue |eauto].
   - constructor.
     + destruct (observation_total upper next) as [result [Hobs Hreads]].
-      assert (Hbelow : Sem.Observation.prefix_reads_below upper (Sem.observed_reads result)).
+      assert (Hbelow : Sem.prefix_reads_below upper (Sem.observed_reads result)).
       { intros x value Hin; rewrite (Hreads x value Hin); apply DL.leq_refl. }
       exact (proj2 (H _ (@Sem.ObserveSide target raw next result Hobs) Hbelow) target raw (or_introl eq_refl)).
     + apply IH; intros result Hobs Hreads.
@@ -1094,9 +1094,9 @@ Proof.
   pose proof (@Sem.system_effects_monotone tf support Hmono owner Howner lower higher Hlower Hhigher Hvalues) as Heffects.
   destruct (Hupper owner Howner higher (conj Hhigher Hhigher_reads)) as [Hdirect [Hsides _]].
   split.
-  - eapply DL.leq_trans; [exact (Sem.Observation.direct_effect_le Heffects) |exact Hdirect].
+  - eapply DL.leq_trans; [exact (Sem.direct_effect_le Heffects) |exact Hdirect].
   - intros target value Hin.
-    destruct (Sem.Observation.side_effects_le Heffects target value Hin) as [high [Hhigh Hle]].
+    destruct (Sem.side_effects_le Heffects target value Hin) as [high [Hhigh Hle]].
     eapply DL.leq_trans; [exact Hle |apply Hsides; exact Hhigh].
 Qed.
 
@@ -1416,10 +1416,10 @@ Proof. unfold R.sigma_value; intro H; now rewrite H. Qed.
 Definition observation_prefix (body residual : Syntax.rhs)
   (reads sides : list (V.t * D.t)) (spawns : list V.t) :=
   forall result, Sem.rhs_observes residual result -> Sem.rhs_observes body
-    {| Sem.Observation.observed_direct := Sem.observed_direct result;
-       Sem.Observation.observed_reads := reads ++ Sem.observed_reads result;
-       Sem.Observation.observed_sides := sides ++ Sem.observed_sides result;
-       Sem.Observation.observed_spawns := spawns ++ Sem.observed_spawns result |}.
+    {| Sem.observed_direct := Sem.observed_direct result;
+       Sem.observed_reads := reads ++ Sem.observed_reads result;
+       Sem.observed_sides := sides ++ Sem.observed_sides result;
+       Sem.observed_spawns := spawns ++ Sem.observed_spawns result |}.
 Lemma prefix_fresh body : observation_prefix body body [] [] [].
 Proof. intros [direct reads sides spawns] H; exact H. Qed.
 Lemma prefix_get origin target next reads sides spawns value :
@@ -1445,10 +1445,10 @@ Proof.
 Qed.
 Lemma prefix_return origin direct reads sides spawns :
   observation_prefix origin (Syntax.Ret direct) reads sides spawns -> Sem.rhs_observes origin
-    {| Sem.Observation.observed_direct := direct;
-       Sem.Observation.observed_reads := reads;
-       Sem.Observation.observed_sides := sides;
-       Sem.Observation.observed_spawns := spawns |}.
+    {| Sem.observed_direct := direct;
+       Sem.observed_reads := reads;
+       Sem.observed_sides := sides;
+       Sem.observed_spawns := spawns |}.
 Proof.
   intro H; pose proof (H _ (Sem.ObserveRet direct)) as Hp; cbn in Hp;
     repeat rewrite app_nil_r in Hp; exact Hp.
@@ -2053,10 +2053,10 @@ Record evaluated_observation tf st owner direct := {
   evaluated_sides : list (V.t * D.t);
   evaluated_spawns : list V.t;
   evaluated_trace : Sem.rhs_observes (tf owner)
-    {| Sem.Observation.observed_direct := direct;
-       Sem.Observation.observed_reads := evaluated_reads;
-       Sem.Observation.observed_sides := evaluated_sides;
-       Sem.Observation.observed_spawns := evaluated_spawns |};
+    {| Sem.observed_direct := direct;
+       Sem.observed_reads := evaluated_reads;
+       Sem.observed_sides := evaluated_sides;
+       Sem.observed_spawns := evaluated_spawns |};
   evaluated_watches : quiet_reads st owner evaluated_reads;
   evaluated_side_bounds : forall target raw, In (target,raw) evaluated_sides ->
     D.leq raw (R.stored_contribution st owner target) = true;
@@ -2245,8 +2245,8 @@ Proof.
   pose proof (@commit_footprint st fr direct next next_fr Hset) as Hview.
   rewrite (commit_owner Hview).
   refine {| guarded_result :=
-    {| Sem.Observation.observed_direct := direct; Sem.Observation.observed_reads := reads;
-       Sem.Observation.observed_sides := sides; Sem.Observation.observed_spawns := spawns |};
+    {| Sem.observed_direct := direct; Sem.observed_reads := reads;
+       Sem.observed_sides := sides; Sem.observed_spawns := spawns |};
     guarded_trace := prefix_return Hprefix |}.
   - eapply quiet_layout with (before := next); [reflexivity |reflexivity |apply requeue_keeps_queue |].
     apply (@quiet_set st fr direct next next_fr Hset); exact Hreads.
@@ -4238,7 +4238,7 @@ Qed.
     execution proofs. The additional law is used only for value leastness. *)
 Module PartialOrder (UBL : UPPER_BOUND_UPDATE_LAWS V D U).
 Module Bounds.
-  Include PartialBounds.Make V D R.ConstraintSystem Sem DL.
+  Include Bounds.Make V D R.ConstraintSystem Sem DL.
 End Bounds.
 Module Spec := PartialSpec.
 Include Spec.
@@ -4247,7 +4247,7 @@ Definition safe_rhs upper owner body := exists value,
   upper owner = Some value /\ Bounds.bounded_rhs upper value body.
 
 Lemma upper_lookup upper x value : upper x = Some value -> upper_value upper x = value.
-Proof. intro H; unfold upper_value, Sem.default_value, Sem.Observation.default_value; now rewrite H. Qed.
+Proof. intro H; unfold upper_value, Sem.default_value, Sem.default_value; now rewrite H. Qed.
 Arguments upper_lookup {upper x value} _.
 Lemma safe_owner upper owner body : safe_rhs upper owner body -> Sem.defined upper owner.
 Proof. intros [value [H _]]; exists value; exact H. Qed.

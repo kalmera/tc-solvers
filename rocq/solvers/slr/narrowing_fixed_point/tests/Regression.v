@@ -1,15 +1,16 @@
+From TcSolvers Require Import solvers.slr.narrowing_fixed_point.tests.Clients.
 From Stdlib Require Import List.
 From TcSolvers Require Import common.instances.Chain
   solvers.slr.narrowing_fixed_point.Theorems.
 Import ListNotations.
 
 Module E := Chain.
-Module Q := Theorems.Instances.FixedCells.
+Module Q := Clients.FixedCells.
 Module P := Q.P.
 
 (** Assumption reports for the main public results cover their dependencies. *)
 Print Assumptions Q.total_correct.
-Print Assumptions Theorems.Instances.Least.total_least_solution.
+Print Assumptions Clients.Least.total_least_solution.
 Print Assumptions Q.monotonic_avoids_fallback.
 Print Assumptions Q.total_correct_and_fixed.
 

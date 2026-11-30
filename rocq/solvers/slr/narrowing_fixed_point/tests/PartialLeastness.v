@@ -1,12 +1,13 @@
+From TcSolvers Require Import solvers.slr.narrowing_fixed_point.tests.Clients.
 From Stdlib Require Import List.
 From TcSolvers Require Import common.instances.Chain solvers.slr.narrowing_fixed_point.Theorems.
 Import ListNotations.
 Set Implicit Arguments.
 
 Module E := Chain.
-Module R := Theorems.Instances.Least.R.
-Module N := Theorems.Instances.Least.N.
-Module Sem := Theorems.Instances.Least.Sem.
+Module R := Clients.Least.R.
+Module N := Clients.Least.N.
+Module Sem := Clients.Least.Sem.
 
 (** The solved domain is {0,1,2,3}. Excluded owners have non-bottom direct
     results and non-bottom self side effects. The comparison candidate defines
@@ -32,10 +33,10 @@ Proof. vm_compute. repeat split; reflexivity. Qed.
 
 Lemma root_observation result : Sem.rhs_observes (tf 0) result ->
   exists value, result =
-    {| Sem.Observation.observed_direct := value;
-       Sem.Observation.observed_reads := [(1,value)];
-       Sem.Observation.observed_sides := [(2,E.D.Bot)];
-       Sem.Observation.observed_spawns := [3] |}.
+    {| Sem.observed_direct := value;
+       Sem.observed_reads := [(1,value)];
+       Sem.observed_sides := [(2,E.D.Bot)];
+       Sem.observed_spawns := [3] |}.
 Proof.
   intro H; unfold tf in H; inversion H; subst.
   repeat match goal with Hobs : Sem.rhs_observes _ _ |- _ => inversion Hobs; subst; clear Hobs end.
@@ -46,7 +47,7 @@ Proof.
   intros Howner Hobs; destruct owner as [|[|[|[|owner]]]]; [contradiction | | | |]; cbn [tf] in Hobs.
   all: repeat match goal with H : Sem.rhs_observes _ _ |- _ => inversion H; subst; clear H end; reflexivity.
 Qed.
-Lemma monotone : Theorems.Instances.Least.monotonic_system tf.
+Lemma monotone : Clients.Least.monotonic_system tf.
 Proof.
   intro owner; destruct owner as [|owner].
   - split.
@@ -60,11 +61,11 @@ Proof.
       constructor; cbn; [exact Hle | |intros x Hin; exact Hin].
       intros target raw [Hside |[]]; inversion Hside; subst.
       exists E.D.Bot; split; [left; reflexivity |apply E.DL.leq_refl].
-  - apply Theorems.Instances.Least.Core.Bounds.read_free_monotone; intros result Hobs.
+  - apply Clients.Least.Core.Bounds.read_free_monotone; intros result Hobs.
     exact (@nonroot_read_free (S owner) result ltac:(discriminate) Hobs).
 Qed.
-Example least_successful_result : Theorems.Instances.Least.least_final_state tf [0] final.
-Proof. exact (@Theorems.Instances.Least.successful_run_least 150 tf [0] final monotone successful). Qed.
+Example least_successful_result : Clients.Least.least_final_state tf [0] final.
+Proof. exact (@Clients.Least.successful_run_least 150 tf [0] final monotone successful). Qed.
 
 Definition infinite_candidate : Sem.partial_valuation := fun owner =>
   Some (match owner with 0 | 1 => E.D.One | 2 | 3 => E.D.Bot | _ => E.D.Top end).
@@ -75,55 +76,55 @@ Proof.
   split; [intros root Hin; apply candidate_defines_every_unknown |].
   intros owner value Hlookup; destruct owner as [|[|[|[|owner]]]]; cbn [infinite_candidate] in Hlookup;
     inversion Hlookup; subst value.
-  - exists {| Sem.Observation.observed_direct := E.D.One;
-      Sem.Observation.observed_reads := [(1,E.D.One)];
-      Sem.Observation.observed_sides := [(2,E.D.Bot)];
-      Sem.Observation.observed_spawns := [3] |}.
+  - exists {| Sem.observed_direct := E.D.One;
+      Sem.observed_reads := [(1,E.D.One)];
+      Sem.observed_sides := [(2,E.D.Bot)];
+      Sem.observed_spawns := [3] |}.
     split.
     + split.
       * apply Sem.ObserveGet with (result :=
-          {| Sem.Observation.observed_direct := E.D.One; Sem.Observation.observed_reads := [];
-             Sem.Observation.observed_sides := [(2,E.D.Bot)]; Sem.Observation.observed_spawns := [3] |}).
+          {| Sem.observed_direct := E.D.One; Sem.observed_reads := [];
+             Sem.observed_sides := [(2,E.D.Bot)]; Sem.observed_spawns := [3] |}).
         apply Sem.ObserveSide with (result :=
-          {| Sem.Observation.observed_direct := E.D.One; Sem.Observation.observed_reads := [];
-             Sem.Observation.observed_sides := []; Sem.Observation.observed_spawns := [3] |}).
+          {| Sem.observed_direct := E.D.One; Sem.observed_reads := [];
+             Sem.observed_sides := []; Sem.observed_spawns := [3] |}).
         apply Sem.ObserveSpawn with (result :=
-          {| Sem.Observation.observed_direct := E.D.One; Sem.Observation.observed_reads := [];
-             Sem.Observation.observed_sides := []; Sem.Observation.observed_spawns := [] |}). constructor.
+          {| Sem.observed_direct := E.D.One; Sem.observed_reads := [];
+             Sem.observed_sides := []; Sem.observed_spawns := [] |}). constructor.
       * intros x v [Heq |[]]; inversion Heq; reflexivity.
     + split; [reflexivity |split].
       * intros x v [Heq |[]]; inversion Heq; subst; exists E.D.Bot; split; reflexivity.
       * intros x [<- |[]]; exists E.D.Bot; reflexivity.
-  - exists {| Sem.Observation.observed_direct := E.D.Bot;
-      Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-      Sem.Observation.observed_spawns := [] |}; split.
+  - exists {| Sem.observed_direct := E.D.Bot;
+      Sem.observed_reads := []; Sem.observed_sides := [];
+      Sem.observed_spawns := [] |}; split.
     + split; [constructor |intros x v Hin; contradiction].
     + split; [reflexivity |split; intros; contradiction].
-  - exists {| Sem.Observation.observed_direct := E.D.Bot;
-      Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-      Sem.Observation.observed_spawns := [] |}; split.
+  - exists {| Sem.observed_direct := E.D.Bot;
+      Sem.observed_reads := []; Sem.observed_sides := [];
+      Sem.observed_spawns := [] |}; split.
     + split; [constructor |intros x v Hin; contradiction].
     + split; [reflexivity |split; intros; contradiction].
-  - exists {| Sem.Observation.observed_direct := E.D.Bot;
-      Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [];
-      Sem.Observation.observed_spawns := [] |}; split.
+  - exists {| Sem.observed_direct := E.D.Bot;
+      Sem.observed_reads := []; Sem.observed_sides := [];
+      Sem.observed_spawns := [] |}; split.
     + split; [constructor |intros x v Hin; contradiction].
     + split; [reflexivity |split; intros; contradiction].
-  - exists {| Sem.Observation.observed_direct := E.D.Top;
-      Sem.Observation.observed_reads := []; Sem.Observation.observed_sides := [(S (S (S (S owner))),E.D.Top)];
-      Sem.Observation.observed_spawns := [] |}.
+  - exists {| Sem.observed_direct := E.D.Top;
+      Sem.observed_reads := []; Sem.observed_sides := [(S (S (S (S owner))),E.D.Top)];
+      Sem.observed_spawns := [] |}.
     split.
     + split; [|intros x v Hin; contradiction].
       apply Sem.ObserveSide with (result :=
-        {| Sem.Observation.observed_direct := E.D.Top; Sem.Observation.observed_reads := [];
-           Sem.Observation.observed_sides := []; Sem.Observation.observed_spawns := [] |}). constructor.
+        {| Sem.observed_direct := E.D.Top; Sem.observed_reads := [];
+           Sem.observed_sides := []; Sem.observed_spawns := [] |}). constructor.
     +
     split; [reflexivity |split; [|intros x Hin; contradiction]].
     intros x v [Heq |[]]; inversion Heq; subst; exists E.D.Top; split; reflexivity.
 Qed.
 Example comparison_with_infinite_domain :
-  Sem.solution_le (Theorems.Instances.Least.state_valuation final) infinite_candidate.
-Proof. exact (@Theorems.Instances.Least.successful_run_below 150 tf [0] final infinite_candidate monotone candidate_post_solution successful). Qed.
+  Sem.solution_le (Clients.Least.state_valuation final) infinite_candidate.
+Proof. exact (@Clients.Least.successful_run_below 150 tf [0] final infinite_candidate monotone candidate_post_solution successful). Qed.
 
 Definition finite : Sem.finite_system tf [0].
 Proof.
@@ -139,12 +140,12 @@ Proof.
     + constructor; [cbn; intuition |constructor].
 Defined.
 Example total_least :
-  exists fuel st, N.solve_fuel fuel tf [0] = Some st /\ Theorems.Instances.Least.least_final_state tf [0] st.
+  exists fuel st, N.solve_fuel fuel tf [0] = Some st /\ Clients.Least.least_final_state tf [0] st.
 Proof.
-  apply Theorems.Instances.Least.total_least_solution; [|exact monotone].
+  apply Clients.Least.total_least_solution; [|exact monotone].
   apply Sem.finite_system_observation_support; exact finite.
 Qed.
 
-Print Assumptions Theorems.Instances.Least.successful_run_least.
-Print Assumptions Theorems.Instances.Least.total_least_solution.
+Print Assumptions Clients.Least.successful_run_least.
+Print Assumptions Clients.Least.total_least_solution.
 Print Assumptions comparison_with_infinite_domain.

@@ -1,6 +1,6 @@
 From Stdlib Require Import List Bool Arith.PeanoNat.
 From TcSolvers Require Export solvers.slr.narrowing_fixed_point.Base.
-From TcSolvers Require Import common.Assumptions.
+From TcSolvers Require Import common.Specification.
 Import ListNotations.
 Set Implicit Arguments.
 

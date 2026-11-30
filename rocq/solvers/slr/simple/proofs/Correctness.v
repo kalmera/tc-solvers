@@ -3,8 +3,8 @@ From Stdlib Require Import
   Wellfounded Wf_nat Relations.Relation_Operators
   Wellfounded.Inverse_Image Wellfounded.Lexicographic_Product.
 From TcSolvers Require Import
-  common.Assumptions common.SolverSpecifications
-  common.ConstraintSemantics
+  common.Specification common.proofs.State
+  common.proofs.Semantics
   solvers.slr.common.DiscoveryOrderLaws
   solvers.slr.simple.Simple.
 
@@ -21,7 +21,7 @@ Module Make
   Module R := Simple.Make V D U S M Rk.
   Module ConstraintSyntax := R.ConstraintSystem.
   Module ConstraintSemantics.
-    Include TcSolvers.common.ConstraintSemantics.Make V D ConstraintSyntax.
+    Include TcSolvers.common.proofs.Semantics.Make V D ConstraintSyntax.
   End ConstraintSemantics.
   Include ConstraintSemantics.
 
@@ -12949,9 +12949,9 @@ Module Make
     Definition rhs_dependencies_monotone := Sem.rhs_dependencies_monotone.
     Definition rhs_effects_monotone := Sem.rhs_effects_monotone.
   End TransferView.
-  Module Spec := SolverSpecifications.Make V D M TransferView Store.
+  Module Spec := State.Make V D M TransferView Store.
   Module PartialSpec.
-    Include SolverSpecifications.Partial V D M Sem.ConstraintSyntax Sem Store.
+    Include State.Partial V D M Sem.ConstraintSyntax Sem Store.
   End PartialSpec.
 
   Theorem solve_fuel_spawn_correct : forall fuel tf roots final,

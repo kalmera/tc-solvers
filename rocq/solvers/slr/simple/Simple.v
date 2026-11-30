@@ -1,7 +1,7 @@
 From Stdlib Require Import List Bool.
 From TcSolvers Require Export
   common.Interfaces
-  common.ConstraintSystems
+  common.Specification
   solvers.slr.common.Monadic
   solvers.slr.common.DiscoveryOrder.
 From TcSolvers Require Import common.Collections.
@@ -31,7 +31,7 @@ Module Make
   (M : MAP V)
   (Rk : DISCOVERY_ORDER V).
 
-  Module ConstraintSystem := ConstraintSystems.Make V D.
+  Module ConstraintSystem := Specification.Syntax V D.
   Import ConstraintSystem.
 
   Definition store := M.t D.t.

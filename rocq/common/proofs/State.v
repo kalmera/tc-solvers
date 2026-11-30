@@ -1,5 +1,5 @@
 From Stdlib Require Import List.
-From TcSolvers Require Import common.ConstraintSemantics common.Interfaces.
+From TcSolvers Require Import common.proofs.Semantics common.Interfaces.
 
 Set Implicit Arguments.
 
@@ -78,8 +78,8 @@ End Make.
 (** The paper's state contract uses the actual stored domain. No operation
     laws or finiteness assumptions are part of the definition. *)
 Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
-  (CS : ConstraintSystems.S V D)
-  (Sem : ConstraintSemantics.SEMANTICS V D CS) (R : STORE V D M).
+  (CS : Specification.TREES V D)
+  (Sem : Semantics.SEMANTICS V D CS) (R : STORE V D M).
 
   Definition state_valuation (final : R.state) : Sem.partial_valuation :=
     fun target => M.lookup (R.sigma final) target.
@@ -165,7 +165,7 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
     split.
     - change (D.leq (Sem.observed_direct result) owner_value = true).
       rewrite Hdirect. rewrite Hlookup in Hd.
-      unfold Sem.default_value, Sem.Observation.default_value in Hd.
+      unfold Sem.default_value in Hd.
       rewrite Howner in Hd. exact Hd.
     - split.
       + intros target contribution Hin.
@@ -175,7 +175,7 @@ Module Partial (V : VAR) (D : DOMAIN) (M : MAP V)
         exists target_value. split; [exact Htarget |].
         rewrite Hsides in Hin. specialize (He target contribution Hin).
         rewrite Hlookup in He.
-        unfold Sem.default_value, Sem.Observation.default_value in He.
+        unfold Sem.default_value in He.
         rewrite Htarget in He. exact He.
       + intros target Hin. apply (Hspawns result); [|exact Hin].
         split; [exact (proj1 Hvalid) |].
