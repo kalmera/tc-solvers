@@ -123,7 +123,8 @@ Proof.
 Qed.
 Example comparison_with_infinite_domain :
   Sem.solution_le (Clients.Least.Internal.Spec.state_valuation final) infinite_candidate.
-Proof. exact (@Clients.Least.successful_run_below 150 tf [0] final infinite_candidate monotone candidate_post_solution successful). Qed.
+Proof. exact ((proj2 (@Clients.Least.successful_run_least 150 tf [0] final monotone successful))
+  infinite_candidate candidate_post_solution). Qed.
 
 Definition finite : Sem.finite_system tf [0].
 Proof.

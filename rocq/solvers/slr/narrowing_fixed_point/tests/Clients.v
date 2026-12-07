@@ -2,7 +2,7 @@ From TcSolvers Require Export common.JoinUpdate solvers.slr.common.DiscoveryOrde
 From TcSolvers Require Export common.instances.Chain solvers.slr.narrowing_fixed_point.Theorems.
 
   Module E := Chain.
-  Module Fixed := Theorems.Make E.V E.D E.WN.
+  Module Fixed := Theorems.Precision E.V E.D E.WN.
   (** Keep the instantiated credit definition explicit for independent checking. *)
   Module FixedUL.
     Include E.UpdateLaws Fixed.U.
@@ -12,5 +12,5 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.narrowing_fixed
   Module U := JoinUpdate E.V E.D.
   Module UL := JoinUpdateLaws E.V E.D E.DL E.Height.
   Module UBL := JoinUpdateUpperBoundLaws E.V E.D E.DL.
-  Module Least := Theorems.LeastSolutionMake E.V E.D U E.S E.M Core.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
+  Module Least := Theorems.Leastness E.V E.D U E.S E.M Core.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
 

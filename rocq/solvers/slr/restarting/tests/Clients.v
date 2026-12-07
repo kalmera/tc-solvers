@@ -5,15 +5,15 @@ From TcSolvers Require Export common.instances.Chain solvers.slr.restarting.Theo
   Module Rk := ListDiscoveryOrder E.V.
   Module RankLaws := ListDiscoveryOrderLaws E.V.
   Module RankFinite := ListFiniteDiscoveryOrderLaws E.V.
-  Module Correct := Theorems.Make E.V E.D E.U E.S E.M Rk Restarting.AllEnabledFeatures
+  Module Correct := Theorems.Correctness E.V E.D E.U E.S E.M Rk Restarting.AllEnabledFeatures
     RankLaws RankFinite E.DL E.UL E.SL E.ML.
   Module U := JoinUpdate E.V E.D.
   Module UL := JoinUpdateLaws E.V E.D E.DL E.Height.
   Module UBL := JoinUpdateUpperBoundLaws E.V E.D E.DL.
-  Module Least := Theorems.LeastSolutionMake E.V E.D U E.S E.M Rk Restarting.AllEnabledFeatures
+  Module Least := Theorems.Leastness E.V E.D U E.S E.M Rk Restarting.AllEnabledFeatures
     RankLaws RankFinite E.DL UL UBL E.SL E.ML.
   Module IE := Chain.
-  Module Fixed := Theorems.OrdinaryFixedPointMake IE.V IE.D IE.WN.
+  Module Fixed := Theorems.Precision IE.V IE.D IE.WN.
   (** Keep the instantiated credit definition explicit for independent checking. *)
   Module FixedUL.
     Include IE.UpdateLaws Fixed.U.

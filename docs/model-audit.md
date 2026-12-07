@@ -98,7 +98,7 @@ Evidence: [stable and finite rank laws](../rocq/solvers/slr/common/DiscoveryOrde
 `proofs.tex:214` and `proofs.tex:268` still require source strictness and describe
 leastness of the bottom-completed store on a fixed finite support. This is
 inconsistent with the new model and describes the obsolete fixed-support interfaces, since removed.
-The current public `LeastSolutionMake` in all three solvers proves leastness
+The current public `Leastness` in all three solvers proves leastness
 of the actual partial valuation against every partial post-solution, without
 source strictness or additional bounds on excluded owners. Successful-run
 leastness has no finite-support premise; total leastness adds finite support
@@ -145,7 +145,7 @@ Paper locations below refer to the audited `model.tex` snapshot.
 | Closure under every structural observation, 161–174 | `finite_support`, `rhs_supported_observations`, `finite_support_constructor_witness` | Matches. Includes all read values, side targets, and spawns. `NoDup` on a support witness is a finite-set representation detail. |
 | Controlled points and Boolean update kind, 193–223 | `get_ready_state`/`complete_get`, side promotion, `U.update` calls | Matches: read target controlled when its rank is at most the owner's; side source controlled when its rank is at most the target's. Side-policy calls use the side target. |
 | Four update laws, 228–235 | `Specification.UPDATE_LAWS` | Matches; the credit law is split into four fields. Stutter closure uses the returned phase independently of same-phase extensionality. |
-| Fuel stability and total correctness, 241–256 | `solve_values_fuel_stable`, `successful_values_correct`, `total_correct` | Matches through A3's representation. Raw machine fuel stability requires no operation laws. Successful-run correctness additionally holds without finite support. |
+| Fuel stability and total correctness, 241–256 | `fuel_stable`, `successful_run_correct`, `total_correct` | Matches through A3's representation. Raw machine fuel stability requires no operation laws. Successful-run correctness additionally holds without finite support. |
 | Valued-event and common-target monotonicity, 265–287 | `valued_events_le`, `common_read_values_le`, `rhs_effects_monotone`, `rhs_dependencies_monotone` | Exact match, including every matching pair of repeated reads. The dependency condition was not weakened to the tautological target inclusion implied by valued-event ordering. |
 | OneBox transition function, 296–315 | `BoxUpdate.OneBoxUpdate` | Matches. Satisfying the standing `UPDATE_LAWS` is a separate obligation from supplying the transition function. |
 
@@ -174,12 +174,14 @@ are separate from the generic total-correctness laws.
 
 ## Validation and boundaries
 
-`rocq/common/tests/ModelContracts.v` checks nine generic public-interface
+`rocq/common/tests/ModelContracts.v` originally checked nine generic public-interface
 corollaries: store-returning total correctness, total leastness, and
 successful-run leastness for each solver. The proofs use public functors only,
 expose the standing laws as module parameters, and introduce no axioms or
 admitted obligations. Upper-bound-update laws are scoped only to leastness.
 The file is registered in `_RocqProject` and included in `make proof-tests`.
+It now also checks store-returning successful correctness and fuel stability,
+for fifteen corollaries derived from the core state-returning interface.
 
 Existing semantic and solver regressions additionally check missing versus
 defined bottom, inconsistent repeated reads, bottom owners with non-bottom

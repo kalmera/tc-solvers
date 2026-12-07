@@ -70,11 +70,10 @@ explicit premises below.
 | --- | --- | --- |
 | `semantic_termination` | `finite_support T I` | A terminal execution exists |
 | `sufficient_fuel` | `finite_support T I` | Some fuel returns a final state |
+| `fuel_stable` | Successful execution | The identical final state is returned with additional fuel |
 | `successful_run_correct` | Successful execution | The actual stored partial valuation is a post-solution |
-| `successful_values_correct` | Successful store-returning execution | The returned partial valuation is a post-solution |
 | `total_correct` | `finite_support T I` | Successful execution and partial post-solution |
-| `successful_run_below` | Operational monotonicity, candidate post-solution, successful execution | Domain inclusion and ordered values below the candidate |
-| `successful_run_least` / `successful_values_least` | Operational monotonicity, successful execution | Least partial post-solution |
+| `successful_run_least` | Operational monotonicity, successful execution | Least partial post-solution |
 | `total_least_solution` | Operational monotonicity, `finite_support T I` | Successful execution and least partial post-solution |
 
 Operational monotonicity compares structural observations of the same owner.
@@ -83,7 +82,7 @@ targets and then requires inclusion of read targets. Value monotonicity uses
 `valued_events_le` on reads to obtain ordered direct results, ordered side
 events, and inclusion of spawns. Repeated events retain their full meaning.
 
-All three `LeastSolutionMake` functors additionally take
+All three `Leastness` functors additionally take
 `UPPER_BOUND_UPDATE_LAWS`: if the old value and input are below a bound, the
 updated value is below it. `JoinUpdateUpperBoundLaws` proves this for joins
 using the domain laws. `JoinUpdateLaws` supplies the standing update laws from
@@ -97,11 +96,13 @@ The separate narrowing-fixedness and fallback-avoidance hypotheses are listed
 in the [theorem map](proofs.md).
 
 The internal fuel proofs establish `solve_fuel_stable` and
-`solve_values_fuel_stable` without operation-law premises: success at `n` returns the identical state or store at
-`n + m`. The main correctness facades expose these as `fuel_stable` and
-`values_fuel_stable`. Each solver provides `solve_values_fuel`; the checked
+`solve_values_fuel_stable` without operation-law premises: success at `n`
+returns the identical state or store at `n + m`. Public `Correctness` exposes
+the state result as `fuel_stable`. Each solver retains `solve_values_fuel` as
+an executable projection; its correctness, leastness, and fuel-stability
+corollaries stay under `proofs/`. The checked
 [public-interface corollaries](../rocq/common/tests/ModelContracts.v) derive
-store-returning total correctness and total leastness from the public results.
+these store-returning guarantees directly from the core public statements.
 
 ## Shared semantic lemmas and comparison proofs
 
@@ -170,7 +171,7 @@ interfaces have been removed. See the [proof organization notes](proofs.md).
 | Regression | Coverage |
 | --- | --- |
 | [PartialSemantics.v](../rocq/common/tests/PartialSemantics.v) | Missing versus defined bottom, inconsistent repeated reads, excluded owners, and infinite-domain candidates |
-| [ModelContracts.v](../rocq/common/tests/ModelContracts.v) | Store-returning total correctness, total leastness, and successful-run leastness using only public interfaces |
+| [ModelContracts.v](../rocq/common/tests/ModelContracts.v) | Store-returning total correctness, total leastness, successful correctness and leastness, and fuel stability using only public interfaces |
 | [SideMaterialization.v](../rocq/solvers/slr/common/tests/SideMaterialization.v) | Bottom side-target evaluation for all three solvers and the four paper Restarting settings |
 | Each solver's `tests/SideDemand.v` | Recursive bottom demands, already materialized targets, and bottom owners with non-bottom side contributions |
 | Each solver's `tests/PartialLeastness.v` | Reads, bottom sides, spawns, and infinite-domain comparison |

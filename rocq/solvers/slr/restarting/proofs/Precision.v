@@ -126,6 +126,36 @@ Proof.
   exact (@ordinary_avoids_fallback tf roots Hmono Hpure c (Hconvert _ _ Hpath)).
 Qed.
 
+      (** Shared-observation form of the precision guarantees. *)
+      Theorem successful_run_model_fixed : Features.recompute_controlled = true ->
+        forall fuel tf roots final, Sem.monotonic_system tf ->
+        Sem.no_side_effects tf ->
+        R.solve_fuel fuel tf roots = Some final ->
+        Sem.narrowing_fixed_with WN.narrow (fun _ direct => direct)
+          tf (fun x => M.lookup (R.sigma final) x).
+      Proof.
+        intros Hon fuel tf roots final Hmono Hpure Hrun.
+        refine (@Spec.fixed_to_model _ WN.narrow
+          (fun _ _ direct => direct) tf final _); [intros; reflexivity |].
+        exact (@successful_run_fixed fuel tf roots final Hon Hmono Hpure Hrun).
+      Qed.
+
+      Theorem total_model_fixed tf roots :
+        Features.recompute_controlled = true -> Sem.finite_support tf roots ->
+        Sem.monotonic_system tf ->
+        Sem.no_side_effects tf ->
+        exists fuel final, R.solve_fuel fuel tf roots = Some final /\
+          Sem.post_solution tf roots (fun x => M.lookup (R.sigma final) x) /\
+          Sem.narrowing_fixed_with WN.narrow (fun _ direct => direct)
+          tf (fun x => M.lookup (R.sigma final) x).
+      Proof.
+        intros Hon Hsupport Hmono Hpure.
+        destruct (@total_fixed tf roots Hon Hsupport Hmono Hpure)
+          as [fuel [final [Hrun [Hcorrect _]]]].
+        exists fuel, final; split; [exact Hrun |split; [exact Hcorrect |]].
+        eapply successful_run_model_fixed; eauto.
+      Qed.
+
 End WithCollections.
   End WithLaws.
 End Make.

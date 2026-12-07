@@ -18,9 +18,9 @@ Each directory under `rocq/solvers/slr/` has this layout:
 
 | Solver | Definition | Public functors |
 | --- | --- | --- |
-| Simple | [Simple.v](../rocq/solvers/slr/simple/Simple.v) | `Make`, `LeastSolutionMake` |
-| Restarting | [Restarting.v](../rocq/solvers/slr/restarting/Restarting.v) | `Make`, `LeastSolutionMake`, `OrdinaryFixedPointMake` |
-| Narrowing Fixed Point | [NarrowingFixedPoint.v](../rocq/solvers/slr/narrowing_fixed_point/NarrowingFixedPoint.v) | `Correctness`, `LeastSolutionMake`, `Make` for precision |
+| Simple | [Simple.v](../rocq/solvers/slr/simple/Simple.v) | `Correctness`, `Leastness` |
+| Restarting | [Restarting.v](../rocq/solvers/slr/restarting/Restarting.v) | `Correctness`, `Leastness`, `Precision` |
+| Narrowing Fixed Point | [NarrowingFixedPoint.v](../rocq/solvers/slr/narrowing_fixed_point/NarrowingFixedPoint.v) | `Correctness`, `Leastness`, `Precision` |
 
 `Specification.v` contains the four transfer-tree constructors, structural and
 valid observations, existential partial post-solutions, cross-domain solution
@@ -38,18 +38,26 @@ batched transition). Their conclusions apply `Sem.post_solution` and
 `Sem.least_solution` directly to the actual stored partial lookup. There is
 no separate public state-contract wrapper to unfold.
 
-The theorem interfaces state `semantic_termination`, `sufficient_fuel`,
-`fuel_stable`, `values_fuel_stable`, `successful_run_correct`,
-`successful_values_correct`, and `total_correct`. Termination and fuel
-existence require observation-based finite support. Successful-run correctness
-and fuel stability have no finite-support premise.
+Each public file has the same two core modules. `Correctness` states
+`semantic_termination`, `sufficient_fuel`, `fuel_stable`,
+`successful_run_correct`, and `total_correct`. Termination and fuel existence
+require observation-based finite support. Successful-run correctness and fuel
+stability have no finite-support premise.
 
-`LeastSolutionMake` states `successful_run_below`, `successful_run_least`,
-`successful_values_least`, and `total_least_solution`. Comparison candidates
-are arbitrary partial valuations, including larger and infinite domains.
-Leastness requires operational monotonicity and upper-bound-preserving updates;
-join updates supply the latter. Total leastness also requires finite support.
-The standing join-update laws use a supplied constructive height witness.
+`Leastness` states `successful_run_least` and `total_least_solution`.
+Comparison candidates are arbitrary partial valuations, including larger and
+infinite domains. Leastness requires operational monotonicity and
+upper-bound-preserving updates; join updates supply the latter. Total leastness
+also requires finite support. The standing join-update laws use a supplied
+constructive height witness.
+
+The local notation `valuation final` means exactly
+`fun x => M.lookup (R.sigma final) x`. It adds no public definition or predicate.
+The executable convenience `solve_values_fuel` still projects the stored map.
+Its correctness, leastness, and fuel-stability corollaries live under
+`proofs/`, together with the comparison lemma `successful_run_below`.
+[ModelContracts.v](../rocq/common/tests/ModelContracts.v) derives the paper's
+store-returning guarantees from the seven public core statements.
 
 Simple and Restarting accept explicit rank policies and their stable and
 finite discovery laws. Narrowing Fixed Point supplies first discovery.
@@ -59,8 +67,8 @@ Narrowing Fixed Point enables it.
 
 ## Precision
 
-Restarting's `OrdinaryFixedPointMake.WithLaws.WithCollections` and Narrowing
-Fixed Point's `Make.WithLaws.WithCollections` expose `successful_run_fixed`.
+Restarting and Narrowing Fixed Point additionally provide
+`Precision.WithLaws.WithCollections`, which exposes `successful_run_fixed`.
 The guarantee uses `Sem.narrowing_fixed_with`: every solved owner has a valid
 observation, and every valid observation leaves its value equivalent under
 narrowing. Restarting uses the direct result as input; Narrowing Fixed Point
@@ -109,7 +117,7 @@ From TcSolvers Require Import solvers.slr.simple.Theorems.
 ```
 
 `make proofs` checks the generic proofs and public theorem files.
-`make proof-tests` checks the concrete clients, public-interface corollaries,
+`make proof-tests` checks the concrete clients, fifteen public-interface corollaries,
 reader wakeups, side-target evaluation, effectful fanout, recursive spawn
 closure, and infinite-domain comparison. Assumption reports belong to the
 regressions; `Print Assumptions` is informational and does not itself reject

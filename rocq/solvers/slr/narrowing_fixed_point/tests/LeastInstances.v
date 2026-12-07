@@ -10,7 +10,7 @@ Module BatchedJoinLeast.
  Module U := JoinUpdate E.V E.D.
  Module UL := JoinUpdateLaws E.V E.D E.DL E.Height.
  Module UBL := JoinUpdateUpperBoundLaws E.V E.D E.DL.
- Module Solver := Theorems.LeastSolutionMake E.V E.D U E.S E.M
+ Module Solver := Theorems.Leastness E.V E.D U E.S E.M
   Core.AllEnabledFeatures E.DL UL UBL E.SL E.ML.
  Import Solver.
  Module Sem := Solver.Internal.Sem.

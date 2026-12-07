@@ -3240,4 +3240,29 @@ Proof.
     [econstructor; [exact Hstep |apply IHfuel] |constructor].
 Qed.
 
+  (** Observation-based public corollaries; representation bridges stay here. *)
+  Theorem public_sufficient_fuel tf roots : Sem.finite_support tf roots ->
+    exists fuel final, N.solve_fuel fuel tf roots = Some final.
+  Proof.
+    intro Hsupport; destruct (Sem.finite_support_constructor_witness Hsupport) as [finite _].
+    exact (@sufficient_fuel tf roots finite).
+  Qed.
+
+  Theorem successful_values_correct fuel tf roots values :
+    N.solve_values_fuel fuel tf roots = Some values ->
+    Sem.post_solution tf roots (fun x => M.lookup values x).
+  Proof.
+    unfold N.solve_values_fuel; destruct (N.solve_fuel fuel tf roots) as [final|] eqn:Hrun;
+      [|discriminate]; intro H; inversion H; subst values.
+    exact (@successful_run_partial_correct fuel tf roots final Hrun).
+  Qed.
+
+  Theorem public_total_correct tf roots : Sem.finite_support tf roots ->
+    exists fuel final, N.solve_fuel fuel tf roots = Some final /\
+      Sem.post_solution tf roots (fun x => M.lookup (R.sigma final) x).
+  Proof.
+    intro Hsupport; destruct (public_sufficient_fuel Hsupport) as [fuel [final Hrun]].
+    exists fuel, final; split; [exact Hrun |exact (@successful_run_partial_correct fuel tf roots final Hrun)].
+  Qed.
+
 End Make.
