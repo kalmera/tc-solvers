@@ -1,0 +1,4 @@
+(executables
+ (names simple restarting)
+ (libraries tc_solvers_extracted_simple tc_solvers_extracted_restarting))
+(rule (alias runtest) (action (progn (run %{exe:simple.exe}) (run %{exe:restarting.exe}))))
